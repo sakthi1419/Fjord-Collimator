@@ -1,4 +1,11 @@
-import { FLOATING_FLOES, PLAYER_INTERACTIONS, PLAYER_START, STATIC_SOLIDS } from './levels.js';
+import {
+  ENVIRONMENT_SOLIDS,
+  FLOATING_FLOES,
+  getCollimatorPosition,
+  PLAYER_INTERACTIONS,
+  PLAYER_START,
+  STATIC_SOLIDS,
+} from './levels.js';
 import { getIcebergPosition } from './physics.js';
 
 const MOVE_SPEED = 158;
@@ -18,7 +25,7 @@ export function createPlayer() {
   };
 }
 
-export function updatePlayer(player, keys, dt, level, time) {
+export function updatePlayer(player, keys, dt, level, time, thermal) {
   let dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
   let dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
   player.moving = dx !== 0 || dy !== 0;
@@ -30,10 +37,21 @@ export function updatePlayer(player, keys, dt, level, time) {
     if (Math.abs(dx) > Math.abs(dy)) player.facing = dx < 0 ? 'left' : 'right';
     else player.facing = dy < 0 ? 'up' : 'down';
 
-    const moveX = dx * MOVE_SPEED * dt;
-    const moveY = dy * MOVE_SPEED * dt;
-    if (canOccupy(player.x + moveX, player.y, level, time)) player.x += moveX;
-    if (canOccupy(player.x, player.y + moveY, level, time)) player.y += moveY;
+    let moveX = dx * MOVE_SPEED * dt;
+    let moveY = dy * MOVE_SPEED * dt;
+    const steps = Math.max(1, Math.ceil(Math.hypot(moveX, moveY) / 4));
+    for (let step = 0; step < steps; step += 1) {
+      if (moveX && canOccupy(player.x + moveX / steps, player.y, level, time, thermal)) {
+        player.x += moveX / steps;
+      } else {
+        moveX = 0;
+      }
+      if (moveY && canOccupy(player.x, player.y + moveY / steps, level, time, thermal)) {
+        player.y += moveY / steps;
+      } else {
+        moveY = 0;
+      }
+    }
     player.walkTime += dt * 10;
   } else {
     player.walkTime = 0;
@@ -61,7 +79,7 @@ export function findNearbyInteraction(player, level, time) {
   return nearest;
 }
 
-function canOccupy(x, feetY, level, time) {
+function canOccupy(x, feetY, level, time, thermal) {
   const left = x - HALF_WIDTH;
   const right = x + HALF_WIDTH;
   const top = feetY - HALF_HEIGHT * 2;
@@ -73,7 +91,27 @@ function canOccupy(x, feetY, level, time) {
     bottom > WORLD_BOUNDS.bottom
   ) return false;
 
-  const solids = [...STATIC_SOLIDS];
+  const solids = [...ENVIRONMENT_SOLIDS, ...STATIC_SOLIDS];
+  const rigPosition = getCollimatorPosition({
+    position: { x: level.collimator.x, y: level.collimator.y },
+    platform: level.collimator.platform,
+    thermal,
+  }, time);
+  solids.push({
+    x: rigPosition.x,
+    y: rigPosition.y,
+    width: 28,
+    height: 60,
+  });
+  if (level.collimator.platform) {
+    const platform = level.collimator.platform;
+    solids.push({
+      x: rigPosition.x,
+      y: rigPosition.y + platform.y - level.collimator.y,
+      width: platform.width,
+      height: platform.height,
+    });
+  }
   const iceberg = getIcebergPosition(level.iceberg, time);
   solids.push({
     x: iceberg.x,
