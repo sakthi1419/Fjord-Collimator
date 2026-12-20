@@ -4,7 +4,6 @@ import {
   createBeamState,
   createVolley,
   getCalvingState,
-  getIcebergPositions,
   getThermalState,
   stepRay,
 } from './physics.js';
@@ -17,15 +16,18 @@ const ANGLE_LIMIT = 12 * Math.PI / 180;
 const MOVEMENT_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
 
 export class Game {
-  constructor(canvas, elements) {
+  constructor(canvas, elements, audio) {
     this.canvas = canvas;
     this.context = canvas.getContext('2d');
     this.elements = elements;
+    this.audio = audio;
     this.levelIndex = 0;
-    this.level = LEVELS[this.levelIndex];
+    this.level = LEVELS[0];
+    this.paused = false;
+    this.reducedMotion = false;
     this.time = 0;
     this.lastFrame = 0;
-    this.thermalCompensation = 0.35;
+    this.thermalCompensation = .35;
     this.thermalState = getThermalState(0, this.level.thermal, this.thermalCompensation);
     this.rigs = this.createRigs();
     this.activeRigIndex = 0;
@@ -47,6 +49,12 @@ export class Game {
     this.complete = false;
     this.failed = false;
     this.draggingRigIndex = -1;
+    this.lastAdjustSound = -Infinity;
+    this.lastStepSound = -Infinity;
+    this.lastTargetSound = -Infinity;
+    this.lastThermalPhase = this.thermalState.phase;
+    this.wasCalvingWarning = false;
+    this.wasCalvingActive = false;
     this.boundResize = this.handleResize.bind(this);
     this.boundFrame = this.frame.bind(this);
     this.physicsLevel = this.createPhysicsLevel();
@@ -81,6 +89,25 @@ export class Game {
     }));
   }
 
+  createPhysicsLevel() {
+    const units = this.rigs.map(rig => {
+      rig.thermal = this.thermalState;
+      rig.worldPosition = getCollimatorPosition(rig, this.time, this.thermalState);
+      rig.lensSpacing = this.thermalState.lensSpacing;
+      rig.actualOrientation = rig.orientation + this.thermalState.orientationDrift * rig.thermalScale;
+      rig.actualAlignment = Math.max(.55, rig.alignment - this.thermalState.alignmentPenalty * rig.thermalScale);
+      return {
+        id: rig.id,
+        x: rig.worldPosition.x,
+        y: rig.worldPosition.y,
+        orientation: rig.actualOrientation,
+        efficiency: rig.actualAlignment,
+        inputRadius: rig.inputRadius,
+      };
+    });
+    return { ...this.level, collimator: units[0], collimators: units };
+  }
+
   createApertureProgress() {
     return Object.fromEntries(this.level.targets.map(target => [target.id, 0]));
   }
@@ -98,9 +125,8 @@ export class Game {
       this.updateAlignmentReport(true);
     });
     this.elements.fire.addEventListener('click', () => {
-      if (this.failed) this.restartLevel();
-      else if (this.complete && this.levelIndex < LEVELS.length - 1) this.nextLevel();
-      else if (this.complete) this.restartLevel();
+      if (this.failed || this.complete && this.levelIndex === LEVELS.length - 1) this.restartLevel();
+      else if (this.complete) this.nextLevel();
       else this.fire();
     });
     this.elements.reset.addEventListener('click', () => this.restartLevel());
@@ -134,30 +160,30 @@ export class Game {
     configureCanvas(this.canvas, this.context);
   }
 
-  createPhysicsLevel() {
-    const units = this.rigs.map(rig => {
-      rig.thermal = this.thermalState;
-      rig.worldPosition = getCollimatorPosition(rig, this.time, this.thermalState);
-      rig.lensSpacing = this.thermalState.lensSpacing;
-      rig.actualOrientation = rig.orientation + this.thermalState.orientationDrift * rig.thermalScale;
-      rig.actualAlignment = Math.max(.55, rig.alignment - this.thermalState.alignmentPenalty * rig.thermalScale);
-      return {
-        id: rig.id,
-        x: rig.worldPosition.x,
-        y: rig.worldPosition.y,
-        orientation: rig.actualOrientation,
-        efficiency: rig.actualAlignment,
-        inputRadius: rig.inputRadius,
-      };
-    });
-    return {
-      ...this.level,
-      collimator: units[0],
-      collimators: units,
-    };
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    this.lastFrame = 0;
+    this.keys.clear();
+  }
+
+  setReducedMotion(reducedMotion) {
+    this.reducedMotion = Boolean(reducedMotion);
+  }
+
+  loadLevel(levelIndex) {
+    if (!Number.isInteger(levelIndex) || levelIndex < 0 || levelIndex >= LEVELS.length) {
+      throw new RangeError(`Unknown Fjord Collimator level: ${levelIndex}`);
+    }
+    this.levelIndex = levelIndex;
+    this.startLevel();
   }
 
   frame(timestamp) {
+    if (this.paused) {
+      this.lastFrame = timestamp;
+      requestAnimationFrame(this.boundFrame);
+      return;
+    }
     const dt = this.lastFrame ? Math.min((timestamp - this.lastFrame) / 1000, .035) : 0;
     this.lastFrame = timestamp;
     if (!this.complete && !this.failed) {
@@ -165,9 +191,17 @@ export class Game {
       this.timeRemaining = Math.max(0, this.timeRemaining - dt);
     }
     this.thermalState = getThermalState(this.time, this.level.thermal, this.thermalCompensation);
+    if (this.thermalState.phase !== this.lastThermalPhase) {
+      this.audio.play('temperature');
+      this.lastThermalPhase = this.thermalState.phase;
+    }
     updatePlayer(this.player, this.keys, dt, this.level, this.time, this.thermalState);
-    this.physicsLevel = this.createPhysicsLevel();
+    if (this.player.moving && this.time - this.lastStepSound > .8) {
+      this.audio.play('ice-move');
+      this.lastStepSound = this.time;
+    }
 
+    this.physicsLevel = this.createPhysicsLevel();
     for (const rig of this.rigs) {
       const targetRotation = rig.orientation * 2.4 + (rig.alignment - .8) * 1.6;
       rig.lensRotation += (targetRotation - rig.lensRotation) * Math.min(1, dt * 9);
@@ -190,6 +224,7 @@ export class Game {
     this.syncAlignment(this.alignmentReport);
     this.updateTemperature();
     this.updateWarnings();
+    this.updateCalvingAudio();
     if (!this.complete && !this.failed && this.timeRemaining <= 0) this.endGame('time');
     this.tryComplete();
 
@@ -199,7 +234,7 @@ export class Game {
     );
     render(this.context, {
       level: this.level,
-      time: this.time,
+      time: this.reducedMotion ? Math.floor(this.time * 2) / 2 : this.time,
       rays: this.rays,
       effects: this.effects,
       player: this.player,
@@ -208,15 +243,24 @@ export class Game {
       parallelism: this.alignmentReport,
       targetFeedback: this.targetFeedback,
       thermal: this.thermalState,
-      aimAngle: this.aimAngle,
+      aimAngle: this.getActiveRig().orientation,
       temperature: this.thermalState.progress,
       complete: this.complete,
       failed: this.failed,
       score: this.score,
       timeRemaining: this.timeRemaining,
+      reducedMotion: this.reducedMotion,
     });
     this.syncTimer();
     requestAnimationFrame(this.boundFrame);
+  }
+
+  updateCalvingAudio() {
+    const calving = getCalvingState(this.level, this.time);
+    if (calving.warning && !this.wasCalvingWarning) this.audio.play('calving');
+    if (calving.active && !this.wasCalvingActive) this.audio.play('ice-move');
+    this.wasCalvingWarning = calving.warning;
+    this.wasCalvingActive = Boolean(calving.active);
   }
 
   getActiveRig() {
@@ -234,6 +278,7 @@ export class Game {
     });
     this.activeRigIndex = index;
     this.aimAngle = this.getActiveRig().orientation;
+    this.audio.play('adjust');
     this.syncInterface();
     this.updateAlignmentReport(true);
   }
@@ -260,6 +305,7 @@ export class Game {
     } else if (nearby.id === 'sample') {
       this.player.sampleCollected = true;
       this.player.nearby = null;
+      this.audio.play('ice-move');
       this.elements.status.textContent = 'Ice sample logged. Compare the temperature phase with lens drift.';
     }
   }
@@ -270,6 +316,7 @@ export class Game {
     this.volleyTargetPasses = 0;
     this.volleyIcebergHits = 0;
     this.rays = createVolley(this.physicsLevel, this.getActiveRig().actualOrientation, this.thermalState.progress);
+    this.audio.play('beam');
     this.elements.status.textContent = 'Beam emitted. Watch each relay and the moving ice.';
     this.setActionButton('IN TRANSIT', true);
   }
@@ -282,8 +329,12 @@ export class Game {
     } else if (result.type === 'target-pass' || result.type === 'hit') {
       this.registerTargetPass(result.targetId, result);
       this.volleyTargetPasses += 1;
+      if (this.time - this.lastTargetSound > .16) {
+        this.audio.play('target');
+        this.lastTargetSound = this.time;
+      }
       if (result.type === 'hit') {
-        this.score += 1;
+        this.score = Math.min(this.level.scoreGoal, this.score + 1);
         this.elements.status.textContent = 'A complete ray passed every required aperture.';
       } else {
         const target = this.level.targets.find(item => item.id === result.targetId);
@@ -309,17 +360,21 @@ export class Game {
 
   registerTargetPass(targetId) {
     if (!(targetId in this.apertureProgress)) return;
-    this.apertureProgress[targetId] += 1;
+    this.apertureProgress[targetId] = Math.min(
+      this.level.scoreGoal,
+      this.apertureProgress[targetId] + 1,
+    );
     this.targetFeedback[targetId] = 1;
   }
 
   resolveVolleyEnd() {
+    if (this.complete || this.failed) return;
     if (this.volleyMisses >= 3 && this.volleyTargetPasses === 0) {
       this.misalignmentStreak += 1;
       if (this.misalignmentStreak >= MISALIGNMENT_LIMIT) {
         this.stability -= 1;
         this.misalignmentStreak = 0;
-        this.elements.status.textContent = `Alignment failure. Field stability: ${this.stability}/${MAX_STABILITY}.`;
+        this.elements.status.textContent = `Alignment failure. Field stability: ${Math.max(0, this.stability)}/${MAX_STABILITY}.`;
       }
     } else if (this.volleyTargetPasses > 0) {
       this.misalignmentStreak = 0;
@@ -344,6 +399,7 @@ export class Game {
     this.aimAngle = rig.orientation;
     if (updateSlider) this.elements.angle.value = String(this.aimAngle * 180 / Math.PI);
     this.elements.angleReadout.textContent = `${(this.aimAngle * 180 / Math.PI).toFixed(1)}°`;
+    this.playAdjustSound();
     this.updateAlignmentReport(true);
   }
 
@@ -352,7 +408,14 @@ export class Game {
     rig.alignment = Math.max(.55, Math.min(1, alignment));
     rig.adjustmentPulse = 1;
     this.elements.focusReadout.textContent = `${Math.round(rig.alignment * 100)}%`;
+    this.playAdjustSound();
     this.updateAlignmentReport(true);
+  }
+
+  playAdjustSound() {
+    if (this.time - this.lastAdjustSound < .15) return;
+    this.audio.play('adjust');
+    this.lastAdjustSound = this.time;
   }
 
   updateAlignmentReport(showFeedback) {
@@ -362,6 +425,7 @@ export class Game {
     this.syncAlignment(this.alignmentReport);
     if (!showFeedback || !previous) return;
     if (!previous.parallel && this.alignmentReport.parallel) {
+      this.audio.play('target');
       this.elements.status.textContent = this.alignmentReport.onTarget
         ? 'Parallel rays aligned with the exit aperture.'
         : 'Rays are parallel. Rotate the relay unit toward the exit.';
@@ -438,17 +502,21 @@ export class Game {
     const allTargetsReady = this.level.targets.every(
       target => this.apertureProgress[target.id] >= this.level.scoreGoal,
     );
-    if (allTargetsReady && this.alignmentReport.parallel && this.alignmentReport.onTarget) {
-      this.finishLevel();
-    }
+    if (allTargetsReady && this.alignmentReport.parallel && this.alignmentReport.onTarget) this.finishLevel();
   }
 
   finishLevel() {
+    if (this.complete) return;
     this.complete = true;
+    this.audio.play('victory');
     this.elements.status.textContent = this.levelIndex === LEVELS.length - 1
       ? 'Field study complete. Every relay and exit aperture is aligned.'
       : 'Tutorial channel aligned. The advanced fjord is ready.';
     this.setActionButton(this.levelIndex < LEVELS.length - 1 ? 'NEXT LEVEL' : 'REPLAY LEVEL', false);
+    if (this.level.id === 1) {
+      localStorage.setItem('fjord-collimator-level-two-unlocked', 'true');
+      window.dispatchEvent(new CustomEvent('fjord:level-complete', { detail: { levelId: 1 } }));
+    }
     this.syncInterface();
   }
 
@@ -456,6 +524,7 @@ export class Game {
     if (this.failed || this.complete) return;
     this.failed = true;
     this.rays = [];
+    this.audio.play('gameover');
     this.elements.status.textContent = reason === 'time'
       ? 'Time expired. Restart the level and try a cleaner alignment.'
       : 'Field stability lost. Restart and retune the optical units.';
@@ -498,6 +567,10 @@ export class Game {
     this.volleyIcebergHits = 0;
     this.complete = false;
     this.failed = false;
+    this.draggingRigIndex = -1;
+    this.lastThermalPhase = this.thermalState.phase;
+    this.wasCalvingWarning = false;
+    this.wasCalvingActive = false;
     this.physicsLevel = this.createPhysicsLevel();
     this.alignmentReport = analyzeParallelism(this.physicsLevel);
     this.elements.status.textContent = this.level.id === 1

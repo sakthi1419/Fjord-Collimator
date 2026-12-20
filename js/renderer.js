@@ -538,8 +538,9 @@ function drawCollimator(ctx, rig, time, thermal) {
   drawAdjustmentCog(ctx, position.x - 35, position.y + 23, 8, rig.lensRotation * 1.8);
   drawAdjustmentCog(ctx, position.x + 35, position.y + 23, 8, -rig.lensRotation * 1.4);
 
-  const knobX = position.x + Math.cos(rig.orientation) * 49;
-  const knobY = position.y + Math.sin(rig.orientation) * 49;
+  const knobAngle = rig.actualOrientation ?? rig.orientation;
+  const knobX = position.x + Math.cos(knobAngle) * 49;
+  const knobY = position.y + Math.sin(knobAngle) * 49;
   ctx.strokeStyle = 'rgba(130, 239, 216, .78)';
   ctx.lineWidth = 2;
   ctx.beginPath();

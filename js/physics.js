@@ -80,7 +80,8 @@ export function analyzeParallelism(level) {
   const gaps = intercepts.slice(1).map((intercept, index) => intercept - intercepts[index]);
   const averageSpacing = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
   const spacingError = Math.max(...gaps.map(gap => Math.abs(gap - averageSpacing)));
-  const apertureAngle = Math.atan2(level.aperture.y - finalUnit.y, level.aperture.x - finalUnit.x);
+  const meanOriginY = rays.reduce((sum, ray) => sum + ray.originY, 0) / rays.length;
+  const apertureAngle = Math.atan2(level.aperture.y - meanOriginY, level.aperture.x - finalUnit.x);
   const aimError = Math.abs(Math.atan2(Math.sin(finalUnit.orientation - apertureAngle), Math.cos(finalUnit.orientation - apertureAngle)));
   const angleSpreadDegrees = angleSpread * 180 / Math.PI;
   const aimErrorDegrees = aimError * 180 / Math.PI;

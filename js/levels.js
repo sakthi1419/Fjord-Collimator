@@ -85,7 +85,7 @@ export const LEVELS = [
     beamObstacles: [],
     scoreGoal: 10,
     timeLimit: 150,
-    iceberg: { x: 550, baseY: 238, width: 50, height: 68, amplitude: 92, speed: 0.72, phase: 2.4 },
+    iceberg: { x: 550, baseY: 360, width: 50, height: 68, amplitude: 58, speed: 0.72, phase: 2.4 },
     thermal: {
       minTemperature: -28, maxTemperature: -8, cycleSpeed: 0.34, cycleOffset: 0.3,
       baseLensSpacing: 13, maxLensSpacing: 4, platformShiftX: 2, platformShiftY: 3.5,
