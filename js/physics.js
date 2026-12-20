@@ -125,6 +125,59 @@ export function getIcebergPosition(iceberg, time) {
   };
 }
 
+export function getCalvingState(level, time) {
+  if (!level.calving || level.calving.events.length === 0) {
+    return { warning: false, secondsToSpawn: 0, active: null };
+  }
+  const { warningDuration, travelDuration, restDuration, events } = level.calving;
+  const cycleDuration = warningDuration + travelDuration + restDuration;
+  const cycle = Math.floor(time / cycleDuration);
+  const elapsed = time % cycleDuration;
+  const event = events[cycle % events.length];
+  if (elapsed < warningDuration) {
+    return {
+      warning: true,
+      secondsToSpawn: warningDuration - elapsed,
+      event,
+      active: null,
+    };
+  }
+  if (elapsed < warningDuration + travelDuration) {
+    const progress = (elapsed - warningDuration) / travelDuration;
+    return {
+      warning: false,
+      secondsToSpawn: 0,
+      event,
+      active: {
+        id: event.id,
+        x: event.spawnX + (event.endX - event.spawnX) * progress,
+        y: event.spawnY + (event.endY - event.spawnY) * progress +
+          Math.sin(progress * Math.PI * 2 + event.phase) * event.bobAmplitude,
+        width: event.width,
+        height: event.height,
+        calving: true,
+      },
+    };
+  }
+  return {
+    warning: false,
+    secondsToSpawn: cycleDuration - elapsed + warningDuration,
+    event: events[(cycle + 1) % events.length],
+    active: null,
+  };
+}
+
+export function getIcebergPositions(level, time) {
+  const background = {
+    id: 'moving-iceberg',
+    ...getIcebergPosition(level.iceberg, time),
+    width: level.iceberg.width,
+    height: level.iceberg.height,
+  };
+  const calving = getCalvingState(level, time);
+  return calving.active ? [background, calving.active] : [background];
+}
+
 export function stepRay(ray, dt, level, time) {
   if (!ray.alive) return null;
 
@@ -156,18 +209,17 @@ export function stepRay(ray, dt, level, time) {
     return { type: 'unit-pass', x: unit.x, y: ray.y, unitId: unit.id };
   }
 
-  const icebergNow = getIcebergPosition(level.iceberg, time);
-  const icebergBefore = getIcebergPosition(level.iceberg, Math.max(0, time - dt));
-  const obstacles = [
-    ...(level.beamObstacles || []),
-    {
-      id: 'moving-iceberg',
-      x: icebergNow.x,
-      y: (icebergNow.y + icebergBefore.y) / 2,
-      width: level.iceberg.width,
-      height: level.iceberg.height + Math.abs(icebergNow.y - icebergBefore.y),
-    },
-  ];
+  const icebergsNow = getIcebergPositions(level, time);
+  const icebergsBefore = getIcebergPositions(level, Math.max(0, time - dt));
+  const obstacles = [...(level.beamObstacles || [])];
+  for (const iceberg of icebergsNow) {
+    const previous = icebergsBefore.find(item => item.id === iceberg.id) || iceberg;
+    obstacles.push({
+      ...iceberg,
+      y: (iceberg.y + previous.y) / 2,
+      height: iceberg.height + Math.abs(iceberg.y - previous.y),
+    });
+  }
   if (ray.nextCollimatorIndex > 0) {
     for (const obstacle of obstacles) {
       if (segmentIntersectsRect(

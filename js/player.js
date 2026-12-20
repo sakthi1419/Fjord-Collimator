@@ -6,7 +6,8 @@ import {
   PLAYER_START,
   STATIC_SOLIDS,
 } from './levels.js';
-import { getIcebergPosition } from './physics.js';
+
+import { getIcebergPositions } from './physics.js';
 
 const MOVE_SPEED = 158;
 const HALF_WIDTH = 6;
@@ -137,13 +138,14 @@ function canOccupy(x, feetY, level, time, thermal) {
       });
     }
   }
-  const iceberg = getIcebergPosition(level.iceberg, time);
-  solids.push({
-    x: iceberg.x,
-    y: iceberg.y,
-    width: level.iceberg.width,
-    height: level.iceberg.height,
-  });
+  for (const iceberg of getIcebergPositions(level, time)) {
+    solids.push({
+      x: iceberg.x,
+      y: iceberg.y,
+      width: iceberg.width,
+      height: iceberg.height,
+    });
+  }
   for (const floe of FLOATING_FLOES) {
     const position = getFloePosition(floe, time);
     solids.push({
