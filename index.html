@@ -10,7 +10,7 @@
     <script type="module" src="js/main.js"></script>
   </head>
   <body>
-    <main class="app-shell">
+    <div id="game-app" class="app-shell" hidden>
       <header class="topbar">
         <a class="brand" href="#" aria-label="Fjord Collimator home">
           <span class="brand-mark" aria-hidden="true">✳</span>
@@ -41,6 +41,7 @@
           <div class="timer-block">
             <span class="toolbar-label">TIME LEFT</span>
             <span id="countdown-timer">02:00</span>
+            <small>STABILITY <b id="field-stability">3 / 3</b></small>
           </div>
           <div class="angle-block">
             <label class="toolbar-label" for="angle-control"><span id="angle-label">RIG 01 ALIGNMENT</span><span id="angle-readout">0.0°</span></label>
@@ -63,6 +64,7 @@
               <span class="button-icon" aria-hidden="true">↗</span> FIRE BEAM
             </button>
             <button id="reset-button" class="button button-quiet" type="button" aria-label="Reset current level">↺ <span>RESET</span></button>
+            <button id="menu-button" class="button button-quiet" type="button">MENU</button>
           </div>
         </div>
       </section>
@@ -112,6 +114,79 @@
         </div>
       </section>
       <footer class="footer"><span>POLAR OPTICS INITIATIVE</span><span>NO TWO FLOES ALIKE</span></footer>
+    </div>
+
+    <main id="menu-layer" class="menu-layer">
+      <div class="menu-stars" aria-hidden="true"></div>
+      <div class="menu-shell">
+        <header class="menu-topbar">
+          <a class="brand" href="#" aria-label="Fjord Collimator home">
+            <span class="brand-mark" aria-hidden="true">✳</span>
+            <span>FJORD <b>COLLIMATOR</b></span>
+          </a>
+          <span class="game-id">GAME <b>G1212</b></span>
+        </header>
+
+        <section id="menu-main" class="menu-view" aria-labelledby="menu-title">
+          <p class="eyebrow">POLAR OPTICS INITIATIVE <span>•</span> FIELD STUDY 01</p>
+          <h1 id="menu-title">Fjord<br><em>Collimator</em></h1>
+          <p class="menu-lede">A quiet world of drifting ice, refracted light, and careful alignment.</p>
+          <div class="menu-actions">
+            <button id="play-button" class="menu-button menu-button-primary" type="button">PLAY GAME <span>↗</span></button>
+            <button id="levels-button" class="menu-button" type="button">LEVEL SELECTION <span>→</span></button>
+            <button id="how-button" class="menu-button" type="button">HOW TO PLAY <span>→</span></button>
+            <button id="settings-button" class="menu-button" type="button">SETTINGS <span>→</span></button>
+          </div>
+          <div class="menu-footnote"><span class="live-dot" aria-hidden="true"></span> TWO CHANNELS · ONE BEAM AT A TIME</div>
+        </section>
+
+        <section id="menu-levels" class="menu-view" aria-labelledby="levels-title" hidden>
+          <button class="back-button" data-menu="main" type="button">← BACK</button>
+          <p class="eyebrow">CHOOSE YOUR FIELD STUDY</p>
+          <h2 id="levels-title">Select a channel</h2>
+          <div class="level-cards">
+            <article class="level-card">
+              <span class="level-number">01 <i>AVAILABLE</i></span>
+              <h3>The Stillwater Run</h3>
+              <p>A calm tutorial channel with a wide target and one stable collimator.</p>
+              <div class="difficulty"><span>DIFFICULTY</span><b>●○○○</b><em>INTRO</em></div>
+              <button class="level-launch" data-level="0" type="button">ENTER CHANNEL <span>↗</span></button>
+            </article>
+            <article class="level-card" id="level-two-card">
+              <span class="level-number">02 <i id="level-two-lock">LOCKED</i></span>
+              <h3>The Needle Fjord</h3>
+              <p>Coordinate linked rigs, track thermal drift, and time the calving ice.</p>
+              <div class="difficulty"><span>DIFFICULTY</span><b>●●●●</b><em>ADVANCED</em></div>
+              <button id="level-two-launch" class="level-launch" data-level="1" type="button" disabled>COMPLETE LEVEL 01 TO UNLOCK</button>
+            </article>
+          </div>
+        </section>
+
+        <section id="menu-how" class="menu-view" aria-labelledby="how-title" hidden>
+          <button class="back-button" data-menu="main" type="button">← BACK</button>
+          <p class="eyebrow">FIELD GUIDE <span>•</span> READ BEFORE LAUNCH</p>
+          <h2 id="how-title">How to play</h2>
+          <div class="guide-grid">
+            <article><b>01 · MOVE</b><p>Use WASD or the arrow keys to walk the glacier as the research engineer.</p></article>
+            <article><b>02 · ENGAGE</b><p>Walk to a collimator and press E. Q/R rotate the selected rig; drag its dial for fine steering.</p></article>
+            <article><b>03 · COLLIMATE</b><p>Raise lens focus until the parallel-ray meter turns green. Use the angle slider to aim through each aperture.</p></article>
+            <article><b>04 · FIRE</b><p>Press FIRE BEAM or use the field console. Each pulse sends five particles through the connected optics.</p></article>
+            <article><b>05 · WATCH THE ICE</b><p>Temperature phases shift lens spacing and alignment. The thermal damper reduces drift; Level 2 icebergs can block the path.</p></article>
+            <article><b>06 · COMPLETE</b><p>Pass every relay and exit aperture enough times before the timer or field stability runs out.</p></article>
+          </div>
+          <p class="guide-tip">The beam preview is a guide: amber means tune the lens or steer the exit rig; mint means parallel.</p>
+        </section>
+
+        <section id="menu-settings" class="menu-view" aria-labelledby="settings-title" hidden>
+          <button class="back-button" data-menu="main" type="button">← BACK</button>
+          <p class="eyebrow">PERSONALIZE YOUR FIELD KIT</p>
+          <h2 id="settings-title">Settings</h2>
+          <div class="setting-row"><div><b>Atmospheric music</b><small>Soft synthesized glacier ambience</small></div><button id="music-toggle" class="setting-toggle" type="button" aria-pressed="false">OFF</button></div>
+          <div class="setting-row"><div><b>Sound effects</b><small>Rig, beam, aperture, and ice cues</small></div><button id="sfx-toggle" class="setting-toggle" type="button" aria-pressed="false">OFF</button></div>
+          <div class="setting-row"><div><b>Reduced ambient motion</b><small>Lower the snowfall and background movement</small></div><button id="motion-toggle" class="setting-toggle" type="button" aria-pressed="false">OFF</button></div>
+          <p class="guide-tip">Audio is generated locally by your browser. No external sound files are loaded.</p>
+        </section>
+      </div>
     </main>
   </body>
 </html>

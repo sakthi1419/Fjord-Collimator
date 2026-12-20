@@ -170,9 +170,12 @@ function drawFjord(ctx, time, player, environment) {
   ctx.fillRect(795, 326, 5, 2);
 }
 
-function drawSnowfall(ctx, time, environment) {
-  for (const flake of SNOW) {
-    const fall = (flake.y + time * (3 + flake.size * 2) * environment.snowfall) % WORLD.height;
+function drawSnowfall(ctx, time, environment, reducedMotion = false) {
+  for (let index = 0; index < SNOW.length; index += reducedMotion ? 2 : 1) {
+    const flake = SNOW[index];
+    const fall = reducedMotion
+      ? flake.y
+      : (flake.y + time * (3 + flake.size * 2) * environment.snowfall) % WORLD.height;
     const drift = (Math.sin(time * .4 + flake.phase) * 5 + flake.drift) * environment.snowfall;
     ctx.globalAlpha = (.12 + (Math.sin(time * .65 + flake.phase) + 1) * .11) * environment.snowfall;
     ctx.fillStyle = flake.size === 3 ? '#dffafa' : '#b8e4ed';
@@ -382,17 +385,61 @@ function drawParallelGuides(ctx, beam, parallelism) {
   ctx.lineWidth = 1;
   ctx.globalAlpha = parallelism.parallel ? .4 : .3;
   ctx.strokeStyle = color;
-  const opticX = beam.origin.x - 12;
   for (const ray of parallelism.rays) {
-    const startY = ray.originY + Math.tan(ray.outgoingAngle) * (beam.origin.x - opticX);
-    ctx.beginPath();
-    ctx.moveTo(beam.origin.x, startY);
-    ctx.lineTo(beam.target.x, ray.targetY);
-    ctx.stroke();
+    for (const segment of ray.segments) {
+      ctx.beginPath();
+      ctx.moveTo(segment.x, segment.y);
+      ctx.lineTo(segment.toX, segment.toY);
+      ctx.stroke();
+    }
     ctx.fillStyle = color;
     ctx.fillRect(beam.target.x - 1, ray.targetY - 1, 3, 3);
   }
   ctx.restore();
+}
+
+function drawRigLinks(ctx, rigs, time, parallelism) {
+  if (rigs.length < 2) return;
+  ctx.save();
+  ctx.strokeStyle = parallelism.parallel ? 'rgba(126, 246, 216, .5)' : 'rgba(245, 196, 120, .5)';
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 5]);
+  for (let index = 0; index < rigs.length - 1; index += 1) {
+    const first = getCollimatorPosition(rigs[index], time, rigs[index].thermal);
+    const second = getCollimatorPosition(rigs[index + 1], time, rigs[index + 1].thermal);
+    ctx.beginPath();
+    ctx.moveTo(first.x + 42, first.y);
+    ctx.lineTo(second.x - 42, second.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    fillPolygon(ctx, [
+      [second.x - 38, second.y],
+      [second.x - 46, second.y - 4],
+      [second.x - 46, second.y + 4],
+    ], ctx.fillStyle);
+    ctx.setLineDash([6, 5]);
+  }
+  ctx.restore();
+}
+
+function drawCalvingWarning(ctx, calving, time) {
+  if (!calving.warning || !calving.event) return;
+  const x = Math.max(26, Math.min(WORLD.width - 26, calving.event.spawnX));
+  const y = Math.max(82, Math.min(190, calving.event.spawnY));
+  const pulse = Math.sin(time * 10) > 0;
+  ctx.fillStyle = pulse ? '#ffd48a' : '#e5a962';
+  fillPolygon(ctx, [
+    [x, y - 10],
+    [x + 8, y + 6],
+    [x - 8, y + 6],
+  ], ctx.fillStyle);
+  ctx.fillStyle = '#283744';
+  ctx.font = 'bold 9px monospace';
+  ctx.fillText('!', x - 2, y + 3);
+  ctx.fillStyle = '#ffd995';
+  ctx.font = '8px monospace';
+  ctx.fillText('CALVING', x - 22, y + 17);
 }
 
 function drawCollimatorPlatform(ctx, rig, time) {
@@ -655,17 +702,19 @@ function drawApertures(ctx, targets, feedback = {}) {
   }
 }
 
-function drawIceberg(ctx, icebergConfig, time) {
-  const iceberg = {
-    x: icebergConfig.x,
-    y: icebergConfig.baseY + Math.sin(time * icebergConfig.speed + icebergConfig.phase) * icebergConfig.amplitude,
-  };
+function drawIceberg(ctx, icebergConfig) {
+  const iceberg = typeof icebergConfig.baseY === 'number'
+    ? {
+        x: icebergConfig.x,
+        y: icebergConfig.baseY + Math.sin(icebergConfig.time || 0) * icebergConfig.amplitude,
+      }
+    : icebergConfig;
   const w = icebergConfig.width;
   const h = icebergConfig.height;
   ctx.save();
   ctx.translate(iceberg.x, iceberg.y);
-  ctx.shadowColor = 'rgba(124, 233, 239, .35)';
-  ctx.shadowBlur = 14;
+  ctx.shadowColor = iceberg.calving ? 'rgba(255, 197, 125, .45)' : 'rgba(124, 233, 239, .35)';
+  ctx.shadowBlur = iceberg.calving ? 12 : 8;
   const gradient = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
   gradient.addColorStop(0, '#b7eeee');
   gradient.addColorStop(.45, '#5eabb9');
@@ -727,31 +776,37 @@ function drawEffects(ctx, effects) {
   }
 }
 
-function drawLabels(ctx, level, temperature, angle) {
+function drawLabels(ctx, level, thermal, angle) {
   ctx.fillStyle = 'rgba(201, 231, 228, .72)';
   ctx.font = '10px monospace';
   ctx.fillText(`LEVEL 0${level.id}  /  ${level.id === 1 ? 'STILLWATER RUN' : 'NEEDLE FJORD'}`, 25, 30);
   ctx.fillStyle = 'rgba(137, 183, 184, .72)';
   ctx.font = '9px monospace';
-  ctx.fillText(`FLOE ${formatDegrees(angle)}  ·  THERMAL ${Math.round(temperature * 100)}%`, 25, 46);
+  ctx.fillText(`FLOE ${formatDegrees(angle)}  ·  ${thermal.phase} ${thermal.temperature.toFixed(1)}°`, 25, 46);
   ctx.fillStyle = 'rgba(160, 207, 204, .58)';
   ctx.fillText(level.subtitle.toUpperCase(), 25, 477);
 }
 
 function drawOverlay(ctx, state) {
-  if (!state.complete) return;
+  if (!state.complete && !state.failed) return;
   ctx.fillStyle = 'rgba(4, 18, 27, .7)';
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#98f7df';
+  ctx.fillStyle = state.failed ? '#ffc17d' : '#98f7df';
   ctx.font = '11px monospace';
-  ctx.fillText(state.level.id === 1 ? 'APERTURE ALIGNED' : 'THE FJORD IS YOURS', WORLD.width / 2, 220);
+  ctx.fillText(state.failed ? 'FIELD STUDY INTERRUPTED' : 'APERTURE NETWORK ALIGNED', WORLD.width / 2, 208);
   ctx.fillStyle = '#f3fffb';
   ctx.font = '600 30px sans-serif';
-  ctx.fillText(state.level.id === 1 ? 'Beautifully collimated.' : 'A perfect passage.', WORLD.width / 2, 260);
+  ctx.fillText(state.failed ? 'The fjord shifted.' : 'Beautifully collimated.', WORLD.width / 2, 249);
   ctx.fillStyle = 'rgba(226, 249, 242, .75)';
   ctx.font = '12px sans-serif';
-  ctx.fillText(state.level.id === 1 ? 'The next channel is narrower.' : 'Field study complete.', WORLD.width / 2, 290);
+  ctx.fillText(state.failed
+    ? `${state.level.title}  ·  Score ${state.score}  ·  ${Math.ceil(state.timeRemaining)}s`
+    : `${state.level.title}  ·  ${state.score} aperture hits`,
+  WORLD.width / 2, 278);
+  ctx.fillStyle = '#a5f4dd';
+  ctx.font = '10px monospace';
+  ctx.fillText(state.failed ? 'PRESS RESTART LEVEL TO TRY AGAIN' : 'LEVEL CLEAR  ·  PRESS THE ACTION BUTTON TO CONTINUE', WORLD.width / 2, 310);
   ctx.textAlign = 'start';
 }
 
