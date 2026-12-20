@@ -41,18 +41,34 @@ export function createVolley(level, aimAngle, thermalPhase) {
 }
 
 export function analyzeParallelism(level, orientation, alignment) {
-  const effectiveAlignment = Math.max(0, Math.min(1, alignment));
-  const optic = level.collimator;
-  const distanceToOptic = optic.x - EMITTER.x;
-  const distanceToTarget = level.aperture.x - optic.x;
+  const units = level.collimators || [{
+    ...level.collimator,
+    orientation,
+    efficiency: alignment,
+  }];
+  const finalUnit = units[units.length - 1];
   const rays = RAY_ANGLES.map(incomingAngle => {
-    const originY = EMITTER.y + Math.tan(incomingAngle) * distanceToOptic;
-    const outgoingAngle = orientation + incomingAngle * (1 - effectiveAlignment);
+    let x = EMITTER.x;
+    let y = EMITTER.y;
+    let outgoingAngle = incomingAngle;
+    let captured = true;
+    const segments = [];
+    for (const unit of units) {
+      y += Math.tan(outgoingAngle) * (unit.x - x);
+      segments.push({ x, y, angle: outgoingAngle, unitId: unit.id });
+      if (Math.abs(y - unit.y) > (unit.inputRadius || 52)) captured = false;
+      outgoingAngle = unit.orientation + incomingAngle * (1 - unit.efficiency);
+      x = unit.x;
+      y = unit.y;
+    }
+    const originY = y;
     return {
       incomingAngle,
       outgoingAngle,
       originY,
-      targetY: originY + Math.tan(outgoingAngle) * distanceToTarget,
+      targetY: originY + Math.tan(outgoingAngle) * (level.aperture.x - x),
+      segments,
+      captured,
     };
   });
   const angles = rays.map(ray => ray.outgoingAngle);
@@ -61,12 +77,12 @@ export function analyzeParallelism(level, orientation, alignment) {
   const gaps = intercepts.slice(1).map((intercept, index) => intercept - intercepts[index]);
   const averageSpacing = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
   const spacingError = Math.max(...gaps.map(gap => Math.abs(gap - averageSpacing)));
-  const apertureAngle = Math.atan2(level.aperture.y - optic.y, level.aperture.x - optic.x);
-  const aimError = Math.abs(Math.atan2(Math.sin(orientation - apertureAngle), Math.cos(orientation - apertureAngle)));
+  const apertureAngle = Math.atan2(level.aperture.y - finalUnit.y, level.aperture.x - finalUnit.x);
+  const aimError = Math.abs(Math.atan2(Math.sin(finalUnit.orientation - apertureAngle), Math.cos(finalUnit.orientation - apertureAngle)));
   const angleSpreadDegrees = angleSpread * 180 / Math.PI;
   const aimErrorDegrees = aimError * 180 / Math.PI;
   const progress = Math.max(0, Math.min(100, (1 - angleSpread / INITIAL_ANGLE_SPREAD) * 100));
-  const parallel = angleSpreadDegrees <= 1.2 && spacingError <= 2;
+  const parallel = angleSpreadDegrees <= 1.2 && spacingError <= 2 && rays.every(ray => ray.captured);
 
   return {
     rays,
@@ -77,23 +93,28 @@ export function analyzeParallelism(level, orientation, alignment) {
     progress,
     parallel,
     onTarget: aimErrorDegrees <= 0.8,
+    unitCount: units.length,
+    allCaptured: rays.every(ray => ray.captured),
   };
 }
 
-export function createBeamState(level, collimator, time, active) {
-  const report = analyzeParallelism(level, collimator.orientation, collimator.alignment, time);
-  const position = level.collimator;
+export function createBeamState(level, active) {
+  const units = level.collimators || [level.collimator];
+  const finalUnit = units[units.length - 1];
+  const report = analyzeParallelism(level);
+  const position = finalUnit;
   const meanTargetY = report.rays.reduce((sum, ray) => sum + ray.targetY, 0) / report.rays.length;
   return {
-    angle: collimator.orientation,
-    direction: { x: Math.cos(collimator.orientation), y: Math.sin(collimator.orientation) },
+    angle: finalUnit.orientation,
+    direction: { x: Math.cos(finalUnit.orientation), y: Math.sin(finalUnit.orientation) },
     origin: { x: position.x + 12, y: position.y },
     target: { x: level.aperture.x, y: meanTargetY },
     width: Math.max(...report.rays.map(ray => ray.targetY)) - Math.min(...report.rays.map(ray => ray.targetY)),
-    intensity: Math.min(1, 0.3 + collimator.alignment * 0.7),
+    intensity: Math.min(1, 0.3 + finalUnit.efficiency * 0.7),
     active,
     particles: active ? 16 : 0,
     report,
+    units,
   };
 }
 
@@ -115,17 +136,51 @@ export function stepRay(ray, dt, level, time) {
   ray.x += ray.vx * dt;
   ray.y += ray.vy * dt;
 
-  if (!ray.passedOptic && previousX < level.collimator.x && ray.x >= level.collimator.x) {
-    const crossingRatio = (level.collimator.x - previousX) / (ray.x - previousX);
+  const units = level.collimators || [level.collimator];
+  const unit = units[ray.nextCollimatorIndex];
+  if (unit && previousX < unit.x && ray.x >= unit.x) {
+    const crossingRatio = (unit.x - previousX) / (ray.x - previousX);
     ray.y = previousY + (ray.y - previousY) * crossingRatio;
-    const efficiency = level.collimator.efficiency;
-    const spread = ray.incomingAngle * (1 - efficiency);
-    const outgoingAngle = ray.aimAngle + spread;
+    if (Math.abs(ray.y - unit.y) > (unit.inputRadius || 52)) {
+      ray.alive = false;
+      return { type: 'blocked', x: unit.x, y: ray.y, obstacleId: unit.id };
+    }
+    const outgoingAngle = unit.orientation + ray.incomingAngle * (1 - unit.efficiency);
     const speed = Math.hypot(ray.vx, ray.vy);
     ray.vx = Math.cos(outgoingAngle) * speed;
     ray.vy = Math.sin(outgoingAngle) * speed;
-    ray.passedOptic = true;
-    ray.x = level.collimator.x;
+    ray.nextCollimatorIndex += 1;
+    ray.passedOptic = ray.nextCollimatorIndex >= units.length;
+    ray.x = unit.x;
+    ray.targetPasses.push(unit.id);
+    return { type: 'unit-pass', x: unit.x, y: ray.y, unitId: unit.id };
+  }
+
+  const icebergNow = getIcebergPosition(level.iceberg, time);
+  const icebergBefore = getIcebergPosition(level.iceberg, Math.max(0, time - dt));
+  const obstacles = [
+    ...(level.beamObstacles || []),
+    {
+      id: 'moving-iceberg',
+      x: icebergNow.x,
+      y: (icebergNow.y + icebergBefore.y) / 2,
+      width: level.iceberg.width,
+      height: level.iceberg.height + Math.abs(icebergNow.y - icebergBefore.y),
+    },
+  ];
+  if (ray.nextCollimatorIndex > 0) {
+    for (const obstacle of obstacles) {
+      if (segmentIntersectsRect(
+        previousX, previousY, ray.x, ray.y,
+        obstacle.x - obstacle.width / 2 - COLLISION_PADDING,
+        obstacle.y - obstacle.height / 2 - COLLISION_PADDING,
+        obstacle.width + COLLISION_PADDING * 2,
+        obstacle.height + COLLISION_PADDING * 2,
+      )) {
+        ray.alive = false;
+        return { type: 'blocked', x: ray.x, y: ray.y, obstacleId: obstacle.id };
+      }
+    }
   }
 
   const targets = level.targets || [{
@@ -158,22 +213,34 @@ export function stepRay(ray, dt, level, time) {
     return { type: 'target-pass', x: target.x, y: crossingY, targetId: target.id };
   }
 
-  const iceberg = getIcebergPosition(level.iceberg, time);
-  if (
-    ray.passedOptic &&
-    ray.x >= iceberg.x - level.iceberg.width / 2 &&
-    ray.x <= iceberg.x + level.iceberg.width / 2 &&
-    ray.y >= iceberg.y - level.iceberg.height / 2 - COLLISION_PADDING &&
-    ray.y <= iceberg.y + level.iceberg.height / 2 + COLLISION_PADDING
-  ) {
-    ray.alive = false;
-    return { type: 'blocked' };
-  }
-
   if (ray.y < 12 || ray.y > 488 || ray.x > 790) {
     ray.alive = false;
     return { type: 'miss', x: ray.x, y: ray.y };
   }
 
   return null;
+}
+
+function segmentIntersectsRect(x1, y1, x2, y2, left, top, width, height) {
+  let tMin = 0;
+  let tMax = 1;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const axes = [
+    [-dx, x1 - left],
+    [dx, left + width - x1],
+    [-dy, y1 - top],
+    [dy, top + height - y1],
+  ];
+  for (const [direction, distance] of axes) {
+    if (Math.abs(direction) < Number.EPSILON) {
+      if (distance < 0) return false;
+      continue;
+    }
+    const ratio = distance / direction;
+    if (direction < 0) tMin = Math.max(tMin, ratio);
+    else tMax = Math.min(tMax, ratio);
+    if (tMin > tMax) return false;
+  }
+  return true;
 }

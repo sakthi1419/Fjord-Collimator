@@ -57,10 +57,10 @@ export function updatePlayer(player, keys, dt, level, time, thermal) {
     player.walkTime = 0;
   }
 
-  player.nearby = findNearbyInteraction(player, level, time);
+  player.nearby = findNearbyInteraction(player, level, time, thermal);
 }
 
-export function findNearbyInteraction(player, level, time) {
+export function findNearbyInteraction(player, level, time, thermal) {
   let nearest = null;
   let nearestDistance = Infinity;
 
@@ -75,6 +75,28 @@ export function findNearbyInteraction(player, level, time) {
       nearestDistance = distance;
     }
   }
+
+  const units = [level.collimator, ...(level.additionalCollimators || [])];
+  units.forEach((unit, rigIndex) => {
+    const position = getCollimatorPosition({
+      position: { x: unit.x, y: unit.y },
+      platform: unit.platform,
+      thermal,
+    }, time);
+    const point = { x: position.x, y: position.y + 60 };
+    const distance = Math.hypot(player.x - point.x, player.y - point.y);
+    if (distance <= 48 && distance < nearestDistance) {
+      nearest = {
+        id: 'collimator',
+        rigIndex,
+        x: point.x,
+        y: point.y,
+        radius: 48,
+        label: unit.label || `RIG ${rigIndex + 1}`,
+      };
+      nearestDistance = distance;
+    }
+  });
 
   return nearest;
 }
@@ -92,25 +114,28 @@ function canOccupy(x, feetY, level, time, thermal) {
   ) return false;
 
   const solids = [...ENVIRONMENT_SOLIDS, ...STATIC_SOLIDS];
-  const rigPosition = getCollimatorPosition({
-    position: { x: level.collimator.x, y: level.collimator.y },
-    platform: level.collimator.platform,
-    thermal,
-  }, time);
-  solids.push({
-    x: rigPosition.x,
-    y: rigPosition.y,
-    width: 28,
-    height: 60,
-  });
-  if (level.collimator.platform) {
-    const platform = level.collimator.platform;
+  const units = [level.collimator, ...(level.additionalCollimators || [])];
+  for (const unit of units) {
+    const rigPosition = getCollimatorPosition({
+      position: { x: unit.x, y: unit.y },
+      platform: unit.platform,
+      thermal,
+    }, time);
     solids.push({
       x: rigPosition.x,
-      y: rigPosition.y + platform.y - level.collimator.y,
-      width: platform.width,
-      height: platform.height,
+      y: rigPosition.y,
+      width: 28,
+      height: 60,
     });
+    if (unit.platform) {
+      const platform = unit.platform;
+      solids.push({
+        x: rigPosition.x,
+        y: rigPosition.y + platform.y - unit.y,
+        width: platform.width,
+        height: platform.height,
+      });
+    }
   }
   const iceberg = getIcebergPosition(level.iceberg, time);
   solids.push({

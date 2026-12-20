@@ -23,7 +23,7 @@
         <div>
           <p class="eyebrow">FIELD STUDY 01 <span>•</span> OPTICS IN THE ARCTIC</p>
           <h1 id="page-title">A beam through the blue.</h1>
-          <p class="intro-copy">Tune the floe. Find the aperture. Mind the moving ice.</p>
+          <p class="intro-copy" id="level-title">The Stillwater Run</p>
         </div>
         <div class="level-pill"><span class="live-dot" aria-hidden="true"></span><span id="level-name">LEVEL 01</span></div>
       </section>
@@ -38,8 +38,12 @@
             <span class="toolbar-label">APERTURE HITS</span>
             <span class="score-value"><b id="score">00</b><span id="score-goal">/ 08</span></span>
           </div>
+          <div class="timer-block">
+            <span class="toolbar-label">TIME LEFT</span>
+            <span id="countdown-timer">02:00</span>
+          </div>
           <div class="angle-block">
-            <label class="toolbar-label" for="angle-control">FLOE ALIGNMENT <span id="angle-readout">0.0°</span></label>
+            <label class="toolbar-label" for="angle-control"><span id="angle-label">RIG 01 ALIGNMENT</span><span id="angle-readout">0.0°</span></label>
             <div class="slider-row">
               <span aria-hidden="true">−</span>
               <input id="angle-control" type="range" min="-12" max="12" value="0" step="0.1" aria-label="Collimator angle">
@@ -75,7 +79,16 @@
             <div class="alignment-meter" role="progressbar" aria-label="Parallel ray alignment" aria-valuemin="0" aria-valuemax="100" aria-valuenow="88">
               <span id="alignment-progress"></span>
             </div>
+            <div class="objective-heading">
+              <span class="toolbar-label">TARGET APERTURES</span>
+              <b id="target-progress-value">0 / 2</b>
+            </div>
+            <div class="target-meter" role="progressbar" aria-label="Target aperture completion" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="target-progress"></span>
+            </div>
+            <p class="objective-copy" id="objective-text">Align the five-ray beam through the relay and exit apertures.</p>
             <p id="status-message" role="status" aria-live="polite">Dial in your angle, then send a test pulse.</p>
+            <p id="environment-warning" class="environment-warning" hidden></p>
           </div>
         </div>
         <div class="temperature-card">
@@ -87,7 +100,11 @@
             <span id="temperature-fill"></span>
             <i aria-hidden="true"></i>
           </div>
-          <span class="temperature-note">Thermal drift affects collimation</span>
+          <div class="temperature-status">
+            <span id="temperature-phase">EXPANSION</span>
+            <label for="thermal-control">DAMPER <b id="thermal-readout">35%</b></label>
+          </div>
+          <input id="thermal-control" class="thermal-range" type="range" min="0" max="100" value="35" aria-label="Thermal drift compensation">
         </div>
         <div class="instruction-card">
           <span class="keycap">WASD</span>

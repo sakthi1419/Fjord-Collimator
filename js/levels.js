@@ -13,7 +13,6 @@ export const FLOATING_FLOES = Object.freeze([
 
 export const PLAYER_INTERACTIONS = Object.freeze([
   Object.freeze({ id: 'console', x: 157, y: 327, radius: 46, label: 'FIELD CONSOLE' }),
-  Object.freeze({ id: 'collimator', x: 360, y: 310, radius: 48, label: 'COLLIMATOR RIG' }),
   Object.freeze({ id: 'sample', x: 252, y: 342, radius: 37, label: 'ICE SAMPLE' }),
 ]);
 
@@ -69,13 +68,20 @@ export const LEVELS = [
     startAngle: 0,
     aperture: { x: 724, y: 214, height: 46 },
     targets: [
-      { id: 'relay', label: 'RELAY', type: 'circle', x: 520, y: 234, radius: 13 },
+      { id: 'relay', label: 'RELAY', type: 'circle', x: 610, y: 232, radius: 22 },
       { id: 'exit', label: 'EXIT', type: 'rect', x: 724, y: 214, width: 10, height: 46 },
     ],
     collimator: {
-      x: 360, y: 250, efficiency: 0.96,
+      id: 'fjord-primary', label: 'PRIMARY', x: 360, y: 250, efficiency: 0.96, inputRadius: 52,
       platform: { y: 326, width: 140, height: 20, amplitude: 3.5, speed: 0.72, phase: 2.2 },
     },
+    additionalCollimators: [
+      {
+        id: 'fjord-relay', label: 'RELAY', x: 500, y: 250, efficiency: 0.92,
+        inputRadius: 52, linkedTo: 'fjord-primary',
+        platform: { y: 326, width: 112, height: 18, amplitude: 4.5, speed: 0.85, phase: 3.6 },
+      },
+    ],
     beamObstacles: [],
     scoreGoal: 10,
     timeLimit: 150,
