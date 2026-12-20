@@ -1,5 +1,24 @@
 export const WORLD = Object.freeze({ width: 800, height: 500 });
 
+export const PLAYER_START = Object.freeze({ x: 190, y: 337 });
+
+export const FLOATING_FLOES = Object.freeze([
+  Object.freeze({ x: 252, y: 371, scale: 1, phase: 0.45 }),
+  Object.freeze({ x: 649, y: 416, scale: 0.76, phase: 0.8 }),
+  Object.freeze({ x: 410, y: 447, scale: 0.48, phase: 0.3 }),
+]);
+
+export const PLAYER_INTERACTIONS = Object.freeze([
+  Object.freeze({ id: 'console', x: 157, y: 327, radius: 46, label: 'FIELD CONSOLE' }),
+  Object.freeze({ id: 'collimator', x: 360, y: 310, radius: 48, label: 'COLLIMATOR RIG' }),
+  Object.freeze({ id: 'sample', x: 252, y: 342, radius: 37, label: 'ICE SAMPLE' }),
+]);
+
+export const STATIC_SOLIDS = Object.freeze([
+  Object.freeze({ x: 126, y: 326, width: 27, height: 34 }),
+  Object.freeze({ x: 360, y: 250, width: 28, height: 60 }),
+]);
+
 export const LEVELS = [
   {
     id: 1,
