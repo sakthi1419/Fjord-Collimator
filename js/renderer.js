@@ -1,11 +1,17 @@
 import { WORLD } from './levels.js';
 
 const RAY_COLORS = ['#7df5df', '#b4fff0', '#f7fff0', '#a8dfff', '#76c9f3'];
-const SNOW = Array.from({ length: 44 }, (_, index) => ({
+const PIXEL_SCALE = 2;
+const pixelCanvas = document.createElement('canvas');
+pixelCanvas.width = WORLD.width / PIXEL_SCALE;
+pixelCanvas.height = WORLD.height / PIXEL_SCALE;
+const pixelContext = pixelCanvas.getContext('2d');
+const SNOW = Array.from({ length: 86 }, (_, index) => ({
   x: (index * 197 + 31) % WORLD.width,
   y: (index * 113 + 17) % WORLD.height,
-  size: 0.6 + (index % 4) * 0.3,
+  size: 1 + (index % 3),
   phase: index * 0.7,
+  drift: (index % 5 - 2) * 1.3,
 }));
 
 export function configureCanvas(canvas, context) {
@@ -17,75 +23,200 @@ export function configureCanvas(canvas, context) {
 
 export function render(context, state) {
   const { level, time, rays, effects, aimAngle, temperature } = state;
+  pixelContext.setTransform(1 / PIXEL_SCALE, 0, 0, 1 / PIXEL_SCALE, 0, 0);
+  pixelContext.clearRect(0, 0, WORLD.width, WORLD.height);
+  drawBackdrop(pixelContext, time);
+  drawMountainLayers(pixelContext);
+  drawFjord(pixelContext, time);
+  drawSnowfall(pixelContext, time);
+  drawTrack(pixelContext);
+  drawAperture(pixelContext, level.aperture);
+  drawEmitter(pixelContext);
+  drawCollimator(pixelContext, level.collimator, aimAngle, temperature);
+  drawIceberg(pixelContext, level.iceberg, time);
+  drawRays(pixelContext, rays);
+  drawEffects(pixelContext, effects);
+  drawLabels(pixelContext, level, temperature, aimAngle);
+  drawOverlay(pixelContext, state);
+
+  context.save();
+  context.imageSmoothingEnabled = false;
   context.clearRect(0, 0, WORLD.width, WORLD.height);
-  drawBackdrop(context, time);
-  drawFjord(context, time);
-  drawTrack(context);
-  drawAperture(context, level.aperture);
-  drawEmitter(context);
-  drawCollimator(context, level.collimator, aimAngle, temperature);
-  drawIceberg(context, level.iceberg, time);
-  drawRays(context, rays);
-  drawEffects(context, effects);
-  drawLabels(context, level, temperature, aimAngle);
-  drawOverlay(context, state);
+  context.drawImage(pixelCanvas, 0, 0, WORLD.width, WORLD.height);
+  context.restore();
 }
 
 function drawBackdrop(ctx, time) {
-  const gradient = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-  gradient.addColorStop(0, '#102f40');
-  gradient.addColorStop(.58, '#123747');
-  gradient.addColorStop(1, '#071c2a');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+  gradient.addColorStop(0, '#102e43');
+  gradient.addColorStop(.68, '#285268');
+  gradient.addColorStop(1, '#8cbac0');
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  const glow = ctx.createRadialGradient(440, 150, 8, 440, 190, 410);
-  glow.addColorStop(0, 'rgba(95, 188, 192, .16)');
-  glow.addColorStop(1, 'rgba(95, 188, 192, 0)');
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  drawAurora(ctx, time);
 
+  ctx.fillStyle = '#d7f0e9';
+  ctx.fillRect(657, 67, 2, 2);
+  ctx.fillRect(661, 63, 2, 2);
+  ctx.fillRect(665, 67, 2, 2);
+  ctx.fillRect(661, 71, 2, 2);
+  ctx.fillStyle = 'rgba(226, 249, 242, .1)';
+  ctx.fillRect(644, 54, 36, 36);
+}
+
+function drawAurora(ctx, time) {
+  const glow = ctx.createRadialGradient(440, 105, 12, 440, 115, 320);
+  glow.addColorStop(0, 'rgba(83, 223, 191, .22)');
+  glow.addColorStop(1, 'rgba(83, 223, 191, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(160, 10, 520, 200);
+
+  const drift = Math.sin(time * .11) * 9;
+  ctx.globalAlpha = .16;
+  fillPolygon(ctx, [
+    [170 + drift, 140], [270 + drift, 89], [344 + drift, 105], [420 + drift, 49],
+    [510 + drift, 70], [610 + drift, 36], [687 + drift, 55], [580 + drift, 86],
+    [495 + drift, 95], [416 + drift, 123], [312 + drift, 120], [235 + drift, 153],
+  ], '#76f0cb');
+  ctx.globalAlpha = .23;
+  fillPolygon(ctx, [
+    [247 - drift * .5, 154], [327 - drift * .5, 124], [398 - drift * .5, 133],
+    [474 - drift * .5, 96], [558 - drift * .5, 101], [632 - drift * .5, 74],
+    [582 - drift * .5, 117], [492 - drift * .5, 126], [414 - drift * .5, 153],
+    [338 - drift * .5, 148],
+  ], '#8acfff');
+  ctx.globalAlpha = 1;
+}
+
+function drawMountainLayers(ctx) {
+  fillPolygon(ctx, [
+    [0, 254], [0, 191], [54, 134], [97, 184], [152, 118], [205, 196],
+    [270, 147], [327, 218], [389, 146], [454, 212], [508, 126], [569, 204],
+    [633, 139], [704, 207], [762, 151], [800, 182], [800, 310], [0, 310],
+  ], '#294b60');
+  fillPolygon(ctx, [
+    [0, 202], [54, 134], [82, 171], [62, 157], [53, 166], [42, 156],
+    [20, 198], [104, 194], [152, 118], [181, 161], [158, 143], [146, 150],
+    [134, 140], [111, 201], [222, 209], [270, 147], [301, 190], [281, 175],
+    [267, 179], [250, 169], [232, 214], [389, 146], [425, 184], [403, 168],
+    [390, 177], [376, 165], [356, 215], [508, 126], [542, 173], [521, 153],
+    [505, 161], [490, 148], [470, 211], [633, 139], [669, 182], [648, 165],
+    [632, 172], [615, 157], [592, 209], [762, 151], [800, 182], [800, 222],
+  ], '#b9dce0');
+  fillPolygon(ctx, [
+    [0, 287], [0, 228], [83, 187], [135, 231], [192, 193], [259, 271],
+    [324, 218], [398, 279], [463, 213], [527, 273], [587, 194], [657, 258],
+    [720, 208], [800, 270], [800, 340], [0, 340],
+  ], '#183849');
+}
+
+function drawFjord(ctx, time) {
+  const water = ctx.createLinearGradient(0, 195, 0, WORLD.height);
+  water.addColorStop(0, '#315f70');
+  water.addColorStop(.35, '#174355');
+  water.addColorStop(1, '#0b293b');
+  ctx.fillStyle = water;
+  ctx.fillRect(0, 206, WORLD.width, WORLD.height - 206);
+
+  fillPolygon(ctx, [
+    [0, 206], [44, 192], [91, 207], [126, 238], [158, 277], [188, 336],
+    [224, 500], [0, 500],
+  ], '#577d89', '#a8d5d7');
+  fillPolygon(ctx, [
+    [800, 195], [752, 184], [714, 207], [687, 245], [662, 287], [632, 350],
+    [598, 500], [800, 500],
+  ], '#4b7481', '#a3d4d7');
+
+  fillPolygon(ctx, [
+    [0, 205], [44, 192], [91, 207], [126, 238], [158, 277], [125, 268],
+    [99, 242], [64, 224], [30, 230],
+  ], '#d9eff0');
+  fillPolygon(ctx, [
+    [800, 195], [752, 184], [714, 207], [687, 245], [662, 287], [694, 265],
+    [718, 231], [751, 215], [779, 226],
+  ], '#d4eded');
+
+  ctx.fillStyle = 'rgba(117, 200, 202, .18)';
+  fillPolygon(ctx, [[265, 226], [514, 226], [694, 500], [132, 500]], 'rgba(117, 200, 202, .12)');
+  ctx.fillStyle = 'rgba(170, 231, 227, .12)';
+  for (let i = 0; i < 10; i += 1) {
+    const y = 282 + i * 19;
+    const drift = Math.sin(time * .65 + i) * 9;
+    const inset = (y - 270) * .24;
+    ctx.fillRect(202 + inset + drift, y, 80 + (i % 3) * 25, 2);
+    ctx.fillRect(516 - inset - drift, y + 7, 45 + (i % 4) * 12, 1);
+  }
+
+  drawDistantIceberg(ctx, 474, 196, .7, time);
+  drawDistantIceberg(ctx, 625, 204, .48, time + 1.5);
+  drawFloatingFloe(ctx, 252, 371, 1, time, .45);
+  drawFloatingFloe(ctx, 649, 416, .76, time + 2, .8);
+  drawFloatingFloe(ctx, 410, 447, .48, time + 4, .3);
+  ctx.fillStyle = 'rgba(194, 242, 238, .33)';
+  ctx.fillRect(0, 310, 5, 2);
+  ctx.fillRect(795, 326, 5, 2);
+}
+
+function drawSnowfall(ctx, time) {
   for (const flake of SNOW) {
-    ctx.globalAlpha = .2 + (Math.sin(time * .65 + flake.phase) + 1) * .17;
-    ctx.fillStyle = '#d7ffff';
-    ctx.beginPath();
-    ctx.arc(flake.x, (flake.y + time * (4 + flake.size * 3)) % WORLD.height, flake.size, 0, Math.PI * 2);
-    ctx.fill();
+    const fall = (flake.y + time * (8 + flake.size * 3)) % WORLD.height;
+    const drift = Math.sin(time * .4 + flake.phase) * 5 + flake.drift;
+    ctx.globalAlpha = .25 + (Math.sin(time * .65 + flake.phase) + 1) * .18;
+    ctx.fillStyle = flake.size === 3 ? '#dffafa' : '#b8e4ed';
+    ctx.fillRect(Math.round(flake.x + drift), Math.round(fall), flake.size, flake.size);
   }
   ctx.globalAlpha = 1;
 }
 
-function drawFjord(ctx, time) {
-  ctx.fillStyle = '#0a2432';
-  ctx.beginPath();
-  ctx.moveTo(0, 365);
-  ctx.lineTo(0, 176);
-  ctx.lineTo(44, 219);
-  ctx.lineTo(102, 120);
-  ctx.lineTo(174, 245);
-  ctx.lineTo(222, 169);
-  ctx.lineTo(298, 294);
-  ctx.lineTo(348, 224);
-  ctx.lineTo(409, 305);
-  ctx.lineTo(477, 180);
-  ctx.lineTo(553, 294);
-  ctx.lineTo(626, 170);
-  ctx.lineTo(703, 275);
-  ctx.lineTo(755, 202);
-  ctx.lineTo(800, 254);
-  ctx.lineTo(800, 500);
-  ctx.lineTo(0, 500);
-  ctx.closePath();
-  ctx.fill();
+function drawDistantIceberg(ctx, x, y, scale, time) {
+  const bob = Math.sin(time * .38 + x) * 2;
+  const shape = [
+    [-34, 12], [-26, -1], [-19, 3], [-9, -23], [2, -8], [11, -18],
+    [21, 2], [33, 10], [28, 22], [-28, 22],
+  ].map(([px, py]) => [x + px * scale, y + py * scale + bob]);
+  fillPolygon(ctx, shape, '#648f9d', 'rgba(189, 231, 231, .7)');
+  fillPolygon(ctx, [
+    [x - 9 * scale, y - 10 * scale + bob],
+    [x - 9 * scale, y - 20 * scale + bob],
+    [x - 2 * scale, y - 10 * scale + bob],
+    [x + 2 * scale, y - 15 * scale + bob],
+    [x + 9 * scale, y - 3 * scale + bob],
+  ], '#e0f5f2');
+}
 
-  ctx.strokeStyle = 'rgba(124, 205, 209, .09)';
-  ctx.lineWidth = 1;
+function drawFloatingFloe(ctx, x, y, scale, time, phase) {
+  const bob = Math.sin(time * .7 + phase) * 2;
+  const points = [
+    [-31, 1], [-21, -6], [-10, -5], [-4, -12], [12, -9],
+    [28, -1], [21, 7], [5, 10], [-14, 8], [-27, 6],
+  ].map(([px, py]) => [x + px * scale, y + py * scale + bob]);
+  fillPolygon(ctx, points, '#82b8c2', '#c2ecea');
+  fillPolygon(ctx, [
+    [x - 21 * scale, y + bob],
+    [x - 11 * scale, y - 5 * scale + bob],
+    [x - 3 * scale, y - 7 * scale + bob],
+    [x + 9 * scale, y - 5 * scale + bob],
+    [x + 20 * scale, y - scale + bob],
+  ], '#e1f4ef');
+  ctx.fillStyle = 'rgba(194, 240, 235, .38)';
+  ctx.fillRect(x - 9 * scale, y + 3 * scale + bob, 13 * scale, 2 * scale);
+}
+
+function fillPolygon(ctx, points, fill, stroke) {
   ctx.beginPath();
-  ctx.moveTo(0, 366 + Math.sin(time * .4) * 2);
-  ctx.bezierCurveTo(180, 355, 410, 380, 800, 360 + Math.sin(time * .4 + 1) * 2);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(12, 48, 61, .8)';
-  ctx.fillRect(0, 370, WORLD.width, 130);
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i += 1) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
 }
 
 function drawTrack(ctx) {

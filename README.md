@@ -2,6 +2,8 @@
 
 **Game ID: G1212** — a small, dependency-free 2D optics puzzle built with HTML5 Canvas, CSS, and vanilla JavaScript modules.
 
+The 800×500 scene is rendered as crisp low-resolution pixel art, with layered snow peaks, glacier walls, a fjord channel, drifting floes, aurora, and animated snowfall.
+
 ## Run
 
 Open `index.html` in a modern browser, or serve this folder from a local web server (recommended for ES modules).
