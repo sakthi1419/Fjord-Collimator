@@ -1,9 +1,7 @@
-import { LEVELS, WORLD } from './levels.js';
-import { createVolley, stepRay } from './physics.js';
+import { getCollimatorPosition, LEVELS, WORLD } from './levels.js';
+import { analyzeParallelism, createBeamState, createVolley, stepRay } from './physics.js';
 import { createPlayer, findNearbyInteraction, updatePlayer } from './player.js';
 import { configureCanvas, render } from './renderer.js';
-
-const VOLLEY_SIZE = 5;
 
 export class Game {
   constructor(canvas, elements) {
@@ -14,6 +12,8 @@ export class Game {
     this.level = LEVELS[this.levelIndex];
     this.score = 0;
     this.aimAngle = this.level.startAngle * Math.PI / 180;
+    this.collimator = this.createCollimator();
+    this.alignmentReport = analyzeParallelism(this.level, this.aimAngle, this.collimator.alignment);
     this.rays = [];
     this.effects = [];
     this.player = createPlayer();
@@ -35,6 +35,9 @@ export class Game {
   bindEvents() {
     this.elements.angle.addEventListener('input', () => {
       this.setAimAngle(Number(this.elements.angle.value) * Math.PI / 180, false);
+    });
+    this.elements.focus.addEventListener('input', () => {
+      this.setAlignment(Number(this.elements.focus.value) / 100);
     });
     this.elements.fire.addEventListener('click', () => this.fire());
     this.elements.reset.addEventListener('click', () => this.resetLevel());
@@ -58,7 +61,22 @@ export class Game {
     } else if (key === 'e' && !event.repeat) {
       event.preventDefault();
       this.interact();
+    } else if ((key === 'q' || key === 'r') && this.collimator.engaged) {
+      event.preventDefault();
+      this.setAimAngle(this.aimAngle + (key === 'q' ? -1 : 1) * Math.PI / 180);
     }
+  }
+
+  createCollimator() {
+    return {
+      position: { x: this.level.collimator.x, y: this.level.collimator.y },
+      platform: this.level.collimator.platform,
+      orientation: this.aimAngle,
+      alignment: this.level.collimator.efficiency,
+      lensRotation: 0,
+      adjustmentPulse: 0,
+      engaged: false,
+    };
   }
 
   interact() {
@@ -77,7 +95,11 @@ export class Game {
         this.fire();
       }
     } else if (nearby.id === 'collimator') {
-      this.elements.status.textContent = 'Collimator rig engaged. Adjust the angle slider or drag its dial.';
+      this.collimator.engaged = !this.collimator.engaged;
+      this.collimator.adjustmentPulse = 1;
+      this.elements.status.textContent = this.collimator.engaged
+        ? 'Rig engaged. Drag its wheel, use Q/R, or tune the angle and focus controls.'
+        : 'Rig disengaged. The current lens settings are held.';
     } else if (nearby.id === 'sample') {
       this.player.sampleCollected = true;
       this.player.nearby = null;
@@ -95,9 +117,17 @@ export class Game {
     this.time += dt;
     this.thermalPhase = (Math.sin(this.time * 0.28 - 0.8) + 1) / 2;
     updatePlayer(this.player, this.keys, dt, this.level, this.time);
+    const position = getCollimatorPosition(this.collimator, this.time);
+    const physicsLevel = {
+      ...this.level,
+      collimator: { x: position.x, y: position.y, efficiency: this.collimator.alignment },
+    };
+    const targetLensRotation = this.collimator.orientation * 2.4 + (this.collimator.alignment - 0.8) * 1.6;
+    this.collimator.lensRotation += (targetLensRotation - this.collimator.lensRotation) * Math.min(1, dt * 9);
+    this.collimator.adjustmentPulse = Math.max(0, this.collimator.adjustmentPulse - dt * 1.8);
 
     for (const ray of this.rays) {
-      const result = stepRay(ray, dt, this.level, this.time);
+      const result = stepRay(ray, dt, physicsLevel, this.time);
       if (result) this.resolveRay(result);
     }
     this.rays = this.rays.filter(ray => ray.alive || ray.trail.length > 1);
@@ -105,8 +135,19 @@ export class Game {
       .map(effect => ({ ...effect, age: effect.age + dt }))
       .filter(effect => effect.age < .42);
     this.updateTemperature();
+    const beam = createBeamState(
+      physicsLevel,
+      this.collimator,
+      this.time,
+      this.rays.some(ray => ray.alive && ray.passedOptic),
+    );
+    this.alignmentReport = beam.report;
+    this.syncAlignment(this.alignmentReport);
     render(this.context, {
       level: this.level,
+      collimator: this.collimator,
+      beam,
+      parallelism: this.alignmentReport,
       time: this.time,
       rays: this.rays,
       effects: this.effects,
@@ -181,6 +222,7 @@ export class Game {
     this.complete = false;
     this.lastFire = this.time - 1;
     this.aimAngle = this.level.startAngle * Math.PI / 180;
+    this.collimator = this.createCollimator();
     this.elements.fire.disabled = false;
     this.elements.fire.innerHTML = '<span class="button-icon" aria-hidden="true">↗</span> FIRE BEAM';
     if (this.boundNextLevel) this.elements.fire.removeEventListener('click', this.boundNextLevel);
@@ -193,14 +235,59 @@ export class Game {
   setAimAngle(angle, updateSlider = true) {
     const limit = 12 * Math.PI / 180;
     this.aimAngle = Math.max(-limit, Math.min(limit, angle));
+    this.collimator.orientation = this.aimAngle;
+    this.collimator.adjustmentPulse = 1;
     if (updateSlider) this.elements.angle.value = String(this.aimAngle * 180 / Math.PI);
     this.elements.angleReadout.textContent = `${(this.aimAngle * 180 / Math.PI).toFixed(1)}°`;
+    this.updateAlignmentReport();
+  }
+
+  setAlignment(alignment) {
+    this.collimator.alignment = Math.max(0.55, Math.min(1, alignment));
+    this.collimator.engaged = true;
+    this.collimator.adjustmentPulse = 1;
+    this.elements.focusReadout.textContent = `${Math.round(this.collimator.alignment * 100)}%`;
+    this.updateAlignmentReport();
+  }
+
+  updateAlignmentReport() {
+    const wasParallel = this.alignmentReport && this.alignmentReport.parallel;
+    this.alignmentReport = analyzeParallelism(
+      this.level,
+      this.collimator.orientation,
+      this.collimator.alignment,
+      this.time,
+    );
+    this.syncAlignment(this.alignmentReport);
+    if (!wasParallel && this.alignmentReport.parallel) {
+      this.elements.status.textContent = this.alignmentReport.onTarget
+        ? 'Parallel rays aligned with the target aperture.'
+        : 'Ray bundle is parallel. Steer it toward the target aperture.';
+    } else if (wasParallel && !this.alignmentReport.parallel) {
+      this.elements.status.textContent = 'Ray bundle has drifted out of parallel. Tune the lens focus.';
+    }
+  }
+
+  syncAlignment(report) {
+    const progress = Math.round(report.progress);
+    this.elements.alignmentProgress.style.width = `${progress}%`;
+    this.elements.alignmentValue.textContent = `${progress}%`;
+    this.elements.alignmentProgress.parentElement.setAttribute('aria-valuenow', String(progress));
+    this.elements.alignmentState.textContent = report.parallel
+      ? report.onTarget ? 'ON TARGET' : 'PARALLEL'
+      : 'TUNING';
+    this.elements.alignmentProgress.parentElement.classList.toggle('is-aligned', report.parallel);
+  }
+
+  getRigPosition() {
+    return getCollimatorPosition(this.collimator, this.time);
   }
 
   pointerDown(event) {
     const point = this.pointerPosition(event);
-    const dx = point.x - this.level.collimator.x;
-    const dy = point.y - this.level.collimator.y;
+    const rig = this.getRigPosition();
+    const dx = point.x - rig.x;
+    const dy = point.y - rig.y;
     if (Math.hypot(dx, dy) <= 56) {
       this.draggingDial = true;
       this.canvas.setPointerCapture(event.pointerId);
@@ -214,7 +301,8 @@ export class Game {
   }
 
   updateDialFromPoint(point) {
-    const angle = Math.atan2(point.y - this.level.collimator.y, point.x - this.level.collimator.x);
+    const rig = this.getRigPosition();
+    const angle = Math.atan2(point.y - rig.y, point.x - rig.x);
     this.setAimAngle(angle);
   }
 
@@ -236,6 +324,9 @@ export class Game {
     this.elements.levelName.textContent = `LEVEL 0${this.level.id}`;
     this.elements.angle.value = String(this.aimAngle * 180 / Math.PI);
     this.elements.angleReadout.textContent = `${(this.aimAngle * 180 / Math.PI).toFixed(1)}°`;
+    this.elements.focus.value = String(Math.round(this.collimator.alignment * 100));
+    this.elements.focusReadout.textContent = `${Math.round(this.collimator.alignment * 100)}%`;
+    this.syncAlignment(this.alignmentReport);
     this.elements.fire.setAttribute('aria-label', this.complete ? 'Continue to next level' : 'Fire particle beam');
   }
 

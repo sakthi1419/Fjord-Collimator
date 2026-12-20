@@ -9,6 +9,11 @@ if (!(canvas instanceof HTMLCanvasElement)) {
 new Game(canvas, {
   angle: document.querySelector('#angle-control'),
   angleReadout: document.querySelector('#angle-readout'),
+  focus: document.querySelector('#focus-control'),
+  focusReadout: document.querySelector('#focus-readout'),
+  alignmentProgress: document.querySelector('#alignment-progress'),
+  alignmentValue: document.querySelector('#alignment-value'),
+  alignmentState: document.querySelector('#alignment-state'),
   fire: document.querySelector('#fire-button'),
   reset: document.querySelector('#reset-button'),
   score: document.querySelector('#score'),

@@ -46,6 +46,14 @@
               <span aria-hidden="true">+</span>
             </div>
           </div>
+          <div class="focus-block">
+            <label class="toolbar-label" for="focus-control">LENS FOCUS <span id="focus-readout">88%</span></label>
+            <div class="slider-row">
+              <span aria-hidden="true">−</span>
+              <input id="focus-control" type="range" min="55" max="100" value="88" step="1" aria-label="Lens collimation and ray parallelism">
+              <span aria-hidden="true">+</span>
+            </div>
+          </div>
           <div class="action-block">
             <button id="fire-button" class="button button-primary" type="button">
               <span class="button-icon" aria-hidden="true">↗</span> FIRE BEAM
@@ -59,7 +67,14 @@
         <div class="status-card">
           <span class="status-icon" aria-hidden="true">◉</span>
           <div>
-            <span class="toolbar-label">BEAM STATUS</span>
+            <div class="status-heading">
+              <span class="toolbar-label">RAY PARALLELISM</span>
+              <span id="alignment-state">TUNING</span>
+              <b id="alignment-value">88%</b>
+            </div>
+            <div class="alignment-meter" role="progressbar" aria-label="Parallel ray alignment" aria-valuemin="0" aria-valuemax="100" aria-valuenow="88">
+              <span id="alignment-progress"></span>
+            </div>
             <p id="status-message" role="status" aria-live="polite">Dial in your angle, then send a test pulse.</p>
           </div>
         </div>
@@ -76,7 +91,7 @@
         </div>
         <div class="instruction-card">
           <span class="keycap">WASD</span>
-          <p>move <span>·</span> arrows also work <span>·</span> <b>E</b> interact</p>
+          <p>move <span>·</span> arrows work <span>·</span> <b>E</b> interact <span>·</span> drag rig to turn</p>
         </div>
       </section>
       <footer class="footer"><span>POLAR OPTICS INITIATIVE</span><span>NO TWO FLOES ALIKE</span></footer>
