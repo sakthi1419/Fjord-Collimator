@@ -1,4 +1,5 @@
 import { FLOATING_FLOES, getCollimatorPosition, WORLD } from './levels.js';
+import { getCalvingState, getIcebergPositions } from './physics.js';
 
 const RAY_COLORS = ['#7df5df', '#b4fff0', '#f7fff0', '#a8dfff', '#76c9f3'];
 const PIXEL_SCALE = 2;
@@ -22,26 +23,31 @@ export function configureCanvas(canvas, context) {
 }
 
 export function render(context, state) {
-  const { level, time, rays, effects, aimAngle, temperature, player, collimator, beam, parallelism, targetFeedback } = state;
+  const {
+    level, time, rays, effects, aimAngle, temperature, player, collimators = [],
+    beam, parallelism, targetFeedback, thermal, reducedMotion,
+  } = state;
   pixelContext.setTransform(1 / PIXEL_SCALE, 0, 0, 1 / PIXEL_SCALE, 0, 0);
   pixelContext.clearRect(0, 0, WORLD.width, WORLD.height);
   drawBackdrop(pixelContext, time, level.environment);
   drawMountainLayers(pixelContext);
   drawFjord(pixelContext, time, player, level.environment);
-  drawSnowfall(pixelContext, time, level.environment);
+  drawSnowfall(pixelContext, time, level.environment, reducedMotion);
   drawTrack(pixelContext);
   drawParallelGuides(pixelContext, beam, parallelism);
   drawApertures(pixelContext, level.targets, targetFeedback);
   drawEmitter(pixelContext);
-  drawCollimatorPlatform(pixelContext, collimator, time);
-  drawCollimator(pixelContext, collimator, time, temperature);
-  drawIceberg(pixelContext, level.iceberg, time);
+  drawRigLinks(pixelContext, collimators, time, parallelism);
+  for (const rig of collimators) drawCollimatorPlatform(pixelContext, rig, time);
+  for (const rig of collimators) drawCollimator(pixelContext, rig, time, thermal);
+  for (const iceberg of getIcebergPositions(level, time)) drawIceberg(pixelContext, iceberg);
+  drawCalvingWarning(pixelContext, getCalvingState(level, time), time);
   drawBeam(pixelContext, beam, parallelism, time);
   drawControlConsole(pixelContext);
   if (player) drawPlayer(pixelContext, player);
   drawRays(pixelContext, rays);
   drawEffects(pixelContext, effects);
-  drawLabels(pixelContext, level, temperature, aimAngle);
+  drawLabels(pixelContext, level, thermal, aimAngle);
   drawOverlay(pixelContext, state);
 
   context.save();

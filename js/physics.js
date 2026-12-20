@@ -32,6 +32,7 @@ export function createVolley(level, aimAngle, thermalPhase) {
     colorIndex: index,
     alive: true,
     trail: [],
+    nextCollimatorIndex: 0,
     nextTargetIndex: 0,
     targetPasses: [],
     aimAngle,
@@ -40,11 +41,11 @@ export function createVolley(level, aimAngle, thermalPhase) {
   }));
 }
 
-export function analyzeParallelism(level, orientation, alignment) {
+export function analyzeParallelism(level) {
   const units = level.collimators || [{
     ...level.collimator,
-    orientation,
-    efficiency: alignment,
+    orientation: level.collimator.orientation || 0,
+    efficiency: level.collimator.efficiency,
   }];
   const finalUnit = units[units.length - 1];
   const rays = RAY_ANGLES.map(incomingAngle => {
@@ -54,19 +55,21 @@ export function analyzeParallelism(level, orientation, alignment) {
     let captured = true;
     const segments = [];
     for (const unit of units) {
-      y += Math.tan(outgoingAngle) * (unit.x - x);
-      segments.push({ x, y, angle: outgoingAngle, unitId: unit.id });
-      if (Math.abs(y - unit.y) > (unit.inputRadius || 52)) captured = false;
+      const crossingY = y + Math.tan(outgoingAngle) * (unit.x - x);
+      segments.push({ x, y, toX: unit.x, toY: crossingY, angle: outgoingAngle, unitId: unit.id });
+      if (Math.abs(crossingY - unit.y) > (unit.inputRadius || 52)) captured = false;
       outgoingAngle = unit.orientation + incomingAngle * (1 - unit.efficiency);
       x = unit.x;
-      y = unit.y;
+      y = crossingY;
     }
     const originY = y;
+    const targetY = originY + Math.tan(outgoingAngle) * (level.aperture.x - x);
+    segments.push({ x, y, toX: level.aperture.x, toY: targetY, angle: outgoingAngle });
     return {
       incomingAngle,
       outgoingAngle,
       originY,
-      targetY: originY + Math.tan(outgoingAngle) * (level.aperture.x - x),
+      targetY,
       segments,
       captured,
     };

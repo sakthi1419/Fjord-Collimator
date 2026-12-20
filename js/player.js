@@ -3,7 +3,6 @@ import {
   FLOATING_FLOES,
   getCollimatorPosition,
   PLAYER_INTERACTIONS,
-  PLAYER_START,
   STATIC_SOLIDS,
 } from './levels.js';
 
