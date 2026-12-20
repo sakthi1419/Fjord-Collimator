@@ -35,6 +35,10 @@ export const LEVELS = [
     subtitle: 'A wide aperture, a first alignment.',
     startAngle: 0,
     aperture: { x: 724, y: 250, height: 88 },
+    targets: [
+      { id: 'relay', label: 'RELAY', type: 'circle', x: 520, y: 250, radius: 16 },
+      { id: 'exit', label: 'EXIT', type: 'rect', x: 724, y: 250, width: 10, height: 88 },
+    ],
     collimator: {
       x: 360, y: 250, efficiency: 0.88,
       platform: { y: 326, width: 126, height: 18, amplitude: 2.5, speed: 0.56, phase: 1.1 },
@@ -48,6 +52,10 @@ export const LEVELS = [
     subtitle: 'A narrow slit and a restless floe.',
     startAngle: 0,
     aperture: { x: 724, y: 214, height: 46 },
+    targets: [
+      { id: 'relay', label: 'RELAY', type: 'circle', x: 520, y: 234, radius: 13 },
+      { id: 'exit', label: 'EXIT', type: 'rect', x: 724, y: 214, width: 10, height: 46 },
+    ],
     collimator: {
       x: 360, y: 250, efficiency: 0.96,
       platform: { y: 326, width: 140, height: 20, amplitude: 3.5, speed: 0.72, phase: 2.2 },
