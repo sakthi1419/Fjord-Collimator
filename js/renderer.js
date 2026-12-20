@@ -1,4 +1,4 @@
-import { FLOATING_FLOES, WORLD } from './levels.js';
+import { FLOATING_FLOES, getCollimatorPosition, WORLD } from './levels.js';
 
 const RAY_COLORS = ['#7df5df', '#b4fff0', '#f7fff0', '#a8dfff', '#76c9f3'];
 const PIXEL_SCALE = 2;
@@ -22,18 +22,21 @@ export function configureCanvas(canvas, context) {
 }
 
 export function render(context, state) {
-  const { level, time, rays, effects, aimAngle, temperature, player } = state;
+  const { level, time, rays, effects, aimAngle, temperature, player, collimator, beam, parallelism, targetFeedback } = state;
   pixelContext.setTransform(1 / PIXEL_SCALE, 0, 0, 1 / PIXEL_SCALE, 0, 0);
   pixelContext.clearRect(0, 0, WORLD.width, WORLD.height);
-  drawBackdrop(pixelContext, time);
+  drawBackdrop(pixelContext, time, level.environment);
   drawMountainLayers(pixelContext);
-  drawFjord(pixelContext, time, player);
-  drawSnowfall(pixelContext, time);
+  drawFjord(pixelContext, time, player, level.environment);
+  drawSnowfall(pixelContext, time, level.environment);
   drawTrack(pixelContext);
-  drawAperture(pixelContext, level.aperture);
+  drawParallelGuides(pixelContext, beam, parallelism);
+  drawApertures(pixelContext, level.targets, targetFeedback);
   drawEmitter(pixelContext);
-  drawCollimator(pixelContext, level.collimator, aimAngle, temperature);
+  drawCollimatorPlatform(pixelContext, collimator, time);
+  drawCollimator(pixelContext, collimator, time, temperature);
   drawIceberg(pixelContext, level.iceberg, time);
+  drawBeam(pixelContext, beam, parallelism, time);
   drawControlConsole(pixelContext);
   if (player) drawPlayer(pixelContext, player);
   drawRays(pixelContext, rays);
@@ -48,7 +51,7 @@ export function render(context, state) {
   context.restore();
 }
 
-function drawBackdrop(ctx, time) {
+function drawBackdrop(ctx, time, environment) {
   const gradient = ctx.createLinearGradient(0, 0, 0, 300);
   gradient.addColorStop(0, '#102e43');
   gradient.addColorStop(.68, '#285268');
@@ -56,7 +59,7 @@ function drawBackdrop(ctx, time) {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-  drawAurora(ctx, time);
+  drawAurora(ctx, time, environment.aurora);
 
   ctx.fillStyle = '#d7f0e9';
   ctx.fillRect(657, 67, 2, 2);
@@ -67,7 +70,7 @@ function drawBackdrop(ctx, time) {
   ctx.fillRect(644, 54, 36, 36);
 }
 
-function drawAurora(ctx, time) {
+function drawAurora(ctx, time, strength) {
   const glow = ctx.createRadialGradient(440, 105, 12, 440, 115, 320);
   glow.addColorStop(0, 'rgba(83, 223, 191, .22)');
   glow.addColorStop(1, 'rgba(83, 223, 191, 0)');
@@ -75,13 +78,13 @@ function drawAurora(ctx, time) {
   ctx.fillRect(160, 10, 520, 200);
 
   const drift = Math.sin(time * .11) * 9;
-  ctx.globalAlpha = .16;
+  ctx.globalAlpha = .16 * strength;
   fillPolygon(ctx, [
     [170 + drift, 140], [270 + drift, 89], [344 + drift, 105], [420 + drift, 49],
     [510 + drift, 70], [610 + drift, 36], [687 + drift, 55], [580 + drift, 86],
     [495 + drift, 95], [416 + drift, 123], [312 + drift, 120], [235 + drift, 153],
   ], '#76f0cb');
-  ctx.globalAlpha = .23;
+  ctx.globalAlpha = .23 * strength;
   fillPolygon(ctx, [
     [247 - drift * .5, 154], [327 - drift * .5, 124], [398 - drift * .5, 133],
     [474 - drift * .5, 96], [558 - drift * .5, 101], [632 - drift * .5, 74],
@@ -113,7 +116,7 @@ function drawMountainLayers(ctx) {
   ], '#183849');
 }
 
-function drawFjord(ctx, time, player) {
+function drawFjord(ctx, time, player, environment) {
   const water = ctx.createLinearGradient(0, 195, 0, WORLD.height);
   water.addColorStop(0, '#315f70');
   water.addColorStop(.35, '#174355');
@@ -144,7 +147,7 @@ function drawFjord(ctx, time, player) {
   ctx.fillStyle = 'rgba(170, 231, 227, .12)';
   for (let i = 0; i < 10; i += 1) {
     const y = 282 + i * 19;
-    const drift = Math.sin(time * .65 + i) * 9;
+    const drift = Math.sin(time * .65 + i) * 9 * environment.waveMotion;
     const inset = (y - 270) * .24;
     ctx.fillRect(202 + inset + drift, y, 80 + (i % 3) * 25, 2);
     ctx.fillRect(516 - inset - drift, y + 7, 45 + (i % 4) * 12, 1);
@@ -161,11 +164,11 @@ function drawFjord(ctx, time, player) {
   ctx.fillRect(795, 326, 5, 2);
 }
 
-function drawSnowfall(ctx, time) {
+function drawSnowfall(ctx, time, environment) {
   for (const flake of SNOW) {
-    const fall = (flake.y + time * (8 + flake.size * 3)) % WORLD.height;
-    const drift = Math.sin(time * .4 + flake.phase) * 5 + flake.drift;
-    ctx.globalAlpha = .25 + (Math.sin(time * .65 + flake.phase) + 1) * .18;
+    const fall = (flake.y + time * (3 + flake.size * 2) * environment.snowfall) % WORLD.height;
+    const drift = (Math.sin(time * .4 + flake.phase) * 5 + flake.drift) * environment.snowfall;
+    ctx.globalAlpha = (.12 + (Math.sin(time * .65 + flake.phase) + 1) * .11) * environment.snowfall;
     ctx.fillStyle = flake.size === 3 ? '#dffafa' : '#b8e4ed';
     ctx.fillRect(Math.round(flake.x + drift), Math.round(fall), flake.size, flake.size);
   }
@@ -365,69 +368,285 @@ function drawEmitter(ctx) {
   ctx.fillText('SOURCE', 66, 280);
 }
 
-function drawCollimator(ctx, optic, angle, temperature) {
+function drawParallelGuides(ctx, beam, parallelism) {
+  if (!beam || !parallelism) return;
+  const color = parallelism.parallel ? '#83f0d2' : '#f3c778';
   ctx.save();
-  ctx.translate(optic.x, optic.y);
-  ctx.strokeStyle = 'rgba(134, 220, 218, .18)';
+  ctx.setLineDash([5, 7]);
   ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(0, 0, 44, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, 0, 34, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const heat = temperature;
-  ctx.fillStyle = `rgba(111, 223, 210, ${.06 + heat * .05})`;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 12, 33, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(165, 248, 231, .88)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 12, 33, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  const knobX = Math.cos(angle) * 48;
-  const knobY = Math.sin(angle) * 48;
-  ctx.strokeStyle = 'rgba(130, 239, 216, .62)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(knobX, knobY);
-  ctx.stroke();
-  ctx.fillStyle = '#95f6df';
-  ctx.shadowColor = '#70f4d8';
-  ctx.shadowBlur = 9;
-  ctx.beginPath();
-  ctx.arc(knobX, knobY, 5, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.shadowBlur = 0;
+  ctx.globalAlpha = parallelism.parallel ? .4 : .3;
+  ctx.strokeStyle = color;
+  const opticX = beam.origin.x - 12;
+  for (const ray of parallelism.rays) {
+    const startY = ray.originY + Math.tan(ray.outgoingAngle) * (beam.origin.x - opticX);
+    ctx.beginPath();
+    ctx.moveTo(beam.origin.x, startY);
+    ctx.lineTo(beam.target.x, ray.targetY);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.fillRect(beam.target.x - 1, ray.targetY - 1, 3, 3);
+  }
   ctx.restore();
-
-  ctx.fillStyle = 'rgba(188, 228, 223, .7)';
-  ctx.font = '9px monospace';
-  ctx.fillText('FLOE COLLIMATOR', optic.x - 47, optic.y + 69);
 }
 
-function drawAperture(ctx, aperture) {
-  const top = aperture.y - aperture.height / 2;
-  const bottom = aperture.y + aperture.height / 2;
-  ctx.fillStyle = 'rgba(8, 19, 30, .65)';
-  ctx.fillRect(aperture.x - 2, 0, 4, top);
-  ctx.fillRect(aperture.x - 2, bottom, 4, WORLD.height - bottom);
-  ctx.fillStyle = 'rgba(116, 240, 218, .15)';
-  ctx.fillRect(aperture.x - 5, top - 4, 10, 4);
-  ctx.fillRect(aperture.x - 5, bottom, 10, 4);
-  ctx.strokeStyle = 'rgba(133, 255, 228, .7)';
+function drawCollimatorPlatform(ctx, rig, time) {
+  if (!rig) return;
+  const position = getCollimatorPosition(rig, time, rig.thermal);
+  const platform = rig.platform;
+  const y = position.y + platform.y - rig.position.y;
+  const halfWidth = platform.width / 2;
+  ctx.fillStyle = 'rgba(4, 22, 31, .45)';
+  fillPolygon(ctx, [
+    [position.x - halfWidth + 8, y + platform.height / 2],
+    [position.x + halfWidth - 8, y + platform.height / 2],
+    [position.x + halfWidth - 18, y + platform.height / 2 + 11],
+    [position.x - halfWidth + 18, y + platform.height / 2 + 11],
+  ], 'rgba(4, 22, 31, .45)');
+  fillPolygon(ctx, [
+    [position.x - halfWidth, y],
+    [position.x - halfWidth + 12, y - 8],
+    [position.x - 18, y - 10],
+    [position.x - 5, y - 6],
+    [position.x + 14, y - 10],
+    [position.x + halfWidth - 12, y - 5],
+    [position.x + halfWidth, y],
+    [position.x + halfWidth - 8, y + platform.height / 2],
+    [position.x - halfWidth + 9, y + platform.height / 2],
+  ], '#568c9a', '#b7e5e5');
+  ctx.fillStyle = '#d7eeee';
+  ctx.fillRect(position.x - halfWidth + 12, y - 3, platform.width - 24, 3);
+  ctx.fillStyle = 'rgba(218, 250, 245, .3)';
+  ctx.fillRect(position.x - 27, y + 4, 54, 2);
+}
+
+function drawCollimator(ctx, rig, time, thermal) {
+  if (!rig) return;
+  const position = getCollimatorPosition(rig, time, thermal);
+  const platformTop = position.y + rig.platform.y - rig.position.y - rig.platform.height / 2;
+  const lensSpacing = rig.lensSpacing || thermal.lensSpacing;
+  const engagedColor = rig.engaged ? '#91ffe0' : '#99dedc';
+
+  ctx.fillStyle = '#355e6d';
+  ctx.fillRect(position.x - 7, position.y + 28, 14, platformTop - position.y - 27);
+  ctx.fillStyle = '#c1e6e5';
+  ctx.fillRect(position.x - 12, position.y + 25, 24, 4);
+  ctx.fillStyle = '#557f8b';
+  ctx.fillRect(position.x - 18, position.y + 19, 36, 5);
+
+  ctx.save();
+  ctx.translate(position.x, position.y);
+  ctx.rotate(rig.lensRotation);
+  ctx.fillStyle = rig.engaged ? 'rgba(115, 245, 208, .24)' : 'rgba(133, 223, 225, .2)';
+  ctx.strokeStyle = engagedColor;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(aperture.x, top);
-  ctx.lineTo(aperture.x, bottom);
+  ctx.arc(0, 0, 37, 0, Math.PI * 2);
+  ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#b7fff0';
-  ctx.font = '9px monospace';
-  ctx.fillText('TARGET', aperture.x - 21, top - 13);
+  ctx.fillStyle = '#264d5d';
+  for (let tooth = 0; tooth < 12; tooth += 1) {
+    ctx.save();
+    ctx.rotate(tooth * Math.PI / 6);
+    ctx.fillRect(-3, -43, 6, 7);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(position.x, position.y);
+  ctx.strokeStyle = 'rgba(197, 242, 235, .62)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, 28, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#204a5c';
+  ctx.beginPath();
+  ctx.arc(0, 0, 21, 0, Math.PI * 2);
+  ctx.fill();
+
+  const pulse = rig.adjustmentPulse;
+  for (const side of [-1, 1]) {
+    const lensX = side * lensSpacing / 2;
+    ctx.fillStyle = `rgba(124, 245, 230, ${.2 + pulse * .16})`;
+    ctx.beginPath();
+    ctx.ellipse(lensX, 0, 5, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = side < 0 ? '#d5f8ee' : '#8be9e2';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(lensX, 0, 5, 17, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#a4f8e6';
+  ctx.fillRect(-2, -3, 4, 6);
+
+  ctx.restore();
+
+  drawAdjustmentCog(ctx, position.x - 35, position.y + 23, 8, rig.lensRotation * 1.8);
+  drawAdjustmentCog(ctx, position.x + 35, position.y + 23, 8, -rig.lensRotation * 1.4);
+
+  const knobX = position.x + Math.cos(rig.orientation) * 49;
+  const knobY = position.y + Math.sin(rig.orientation) * 49;
+  ctx.strokeStyle = 'rgba(130, 239, 216, .78)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(position.x, position.y);
+  ctx.lineTo(knobX, knobY);
+  ctx.stroke();
+  ctx.fillStyle = rig.engaged ? '#a7ffe3' : '#84e6d4';
+  ctx.shadowColor = '#70f4d8';
+  ctx.shadowBlur = 7 + rig.adjustmentPulse * 12;
+  ctx.fillRect(knobX - 4, knobY - 4, 8, 8);
+  ctx.shadowBlur = 0;
+
+  ctx.fillStyle = '#274f5e';
+  ctx.fillRect(position.x - 29, position.y - 4, 9, 8);
+  ctx.fillRect(position.x + 20, position.y - 4, 12, 8);
+  ctx.fillStyle = '#bdf7e9';
+  ctx.fillRect(position.x + 28, position.y - 3, 7, 6);
+  ctx.fillStyle = '#86f1d8';
+  ctx.shadowColor = '#72f1d6';
+  ctx.shadowBlur = 9;
+  ctx.fillRect(position.x + 34, position.y - 2, 3, 4);
+  ctx.shadowBlur = 0;
+
+  const statusLabel = rig.engaged ? 'RIG ONLINE' : 'FLOE COLLIMATOR';
+  ctx.fillStyle = rig.engaged ? '#a5f8dd' : 'rgba(188, 228, 223, .75)';
+  ctx.font = '8px monospace';
+  ctx.fillText(statusLabel, position.x - 36, platformTop + rig.platform.height + 13);
+}
+
+function drawAdjustmentCog(ctx, x, y, radius, rotation) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+  ctx.fillStyle = '#274b5b';
+  ctx.strokeStyle = '#b2e3df';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  for (let tooth = 0; tooth < 8; tooth += 1) {
+    ctx.save();
+    ctx.rotate(tooth * Math.PI / 4);
+    ctx.fillRect(-1, -radius - 2, 3, 4);
+    ctx.restore();
+  }
+  ctx.fillStyle = '#91f1da';
+  ctx.fillRect(-1, -1, 3, 3);
+  ctx.restore();
+}
+
+function drawBeam(ctx, beam, parallelism, time) {
+  if (!beam || !parallelism) return;
+  const color = parallelism.parallel ? '#8fffe1' : '#ffcf7e';
+  const rays = parallelism.rays;
+  const opticX = beam.origin.x - 12;
+  const startTop = rays[0].originY + Math.tan(rays[0].outgoingAngle) * (beam.origin.x - opticX);
+  const startBottom = rays[rays.length - 1].originY +
+    Math.tan(rays[rays.length - 1].outgoingAngle) * (beam.origin.x - opticX);
+  const endTop = rays[0].targetY;
+  const endBottom = rays[rays.length - 1].targetY;
+  const alpha = beam.active ? .38 : .14;
+
+  ctx.save();
+  ctx.globalAlpha = alpha * beam.intensity;
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = beam.active ? 13 : 4;
+  fillPolygon(ctx, [
+    [beam.origin.x, startTop],
+    [beam.target.x, endTop],
+    [beam.target.x, endBottom],
+    [beam.origin.x, startBottom],
+  ], color);
+  ctx.restore();
+
+  ctx.save();
+  ctx.globalAlpha = beam.active ? .86 : .45;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = beam.active ? 2 : 1;
+  ctx.setLineDash(parallelism.parallel ? [] : [5, 5]);
+  ctx.beginPath();
+  ctx.moveTo(beam.origin.x, beam.origin.y);
+  ctx.lineTo(beam.target.x, beam.target.y);
+  ctx.stroke();
+  ctx.restore();
+
+  const directionX = Math.cos(beam.angle);
+  const directionY = Math.sin(beam.angle);
+  const markerX = beam.origin.x + directionX * 62;
+  const markerY = beam.origin.y + directionY * 62;
+  ctx.fillStyle = color;
+  fillPolygon(ctx, [
+    [markerX + directionX * 7, markerY + directionY * 7],
+    [markerX - directionY * 4, markerY + directionX * 4],
+    [markerX + directionY * 4, markerY - directionX * 4],
+  ], color);
+
+  if (beam.active) {
+    for (let index = 0; index < beam.particles; index += 1) {
+      const progress = (time * .72 + index / beam.particles) % 1;
+      const x = beam.origin.x + (beam.target.x - beam.origin.x) * progress;
+      const y = beam.origin.y + Math.tan(beam.angle) * (x - beam.origin.x);
+      ctx.globalAlpha = .35 + (index % 3) * .2;
+      ctx.fillStyle = index % 4 === 0 ? '#ffffff' : color;
+      ctx.fillRect(Math.round(x), Math.round(y), index % 3 === 0 ? 2 : 1, 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawApertures(ctx, targets, feedback = {}) {
+  for (const target of targets) {
+    const flash = feedback[target.id] || 0;
+    const glow = Math.min(1, flash);
+    const color = glow > 0 ? '#9dffe2' : '#a9e5e2';
+    if (target.type === 'circle') {
+      const radius = target.radius;
+      const width = target.width || 10;
+      ctx.fillStyle = 'rgba(8, 23, 33, .85)';
+      ctx.fillRect(target.x - width / 2, 0, width, target.y - radius);
+      ctx.fillRect(target.x - width / 2, target.y + radius, width, WORLD.height - target.y - radius);
+      ctx.fillStyle = '#567b88';
+      ctx.fillRect(target.x - width / 2 - 3, target.y - radius - 3, width + 6, 3);
+      ctx.fillRect(target.x - width / 2 - 3, target.y + radius, width + 6, 3);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = glow > 0 ? 3 : 2;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = glow * 12;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#d5f9ef';
+      ctx.font = '8px monospace';
+      ctx.fillText(target.label, target.x - 16, target.y - radius - 9);
+    } else {
+      const top = target.y - target.height / 2;
+      const bottom = target.y + target.height / 2;
+      const width = target.width || 10;
+      ctx.fillStyle = 'rgba(8, 23, 33, .88)';
+      ctx.fillRect(target.x - width / 2, 0, width, top);
+      ctx.fillRect(target.x - width / 2, bottom, width, WORLD.height - bottom);
+      ctx.fillStyle = glow ? 'rgba(113, 237, 207, .35)' : 'rgba(116, 240, 218, .18)';
+      ctx.fillRect(target.x - width / 2 - 3, top - 3, width + 6, 3);
+      ctx.fillRect(target.x - width / 2 - 3, bottom, width + 6, 3);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = glow > 0 ? 3 : 2;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = glow * 12;
+      ctx.beginPath();
+      ctx.moveTo(target.x, top);
+      ctx.lineTo(target.x, bottom);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#d5f9ef';
+      ctx.font = '8px monospace';
+      ctx.fillText(target.label, target.x - 12, top - 9);
+    }
+  }
 }
 
 function drawIceberg(ctx, icebergConfig, time) {
