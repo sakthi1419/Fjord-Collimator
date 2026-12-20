@@ -14,6 +14,15 @@ export const PLAYER_INTERACTIONS = Object.freeze([
   Object.freeze({ id: 'sample', x: 252, y: 342, radius: 37, label: 'ICE SAMPLE' }),
 ]);
 
+export function getCollimatorPosition(collimator, time) {
+  const platform = collimator.platform;
+  const bob = platform ? Math.sin(time * platform.speed + platform.phase) * platform.amplitude : 0;
+  return {
+    x: collimator.position.x,
+    y: collimator.position.y + bob,
+  };
+}
+
 export const STATIC_SOLIDS = Object.freeze([
   Object.freeze({ x: 126, y: 326, width: 27, height: 34 }),
   Object.freeze({ x: 360, y: 250, width: 28, height: 60 }),
@@ -26,7 +35,10 @@ export const LEVELS = [
     subtitle: 'A wide aperture, a first alignment.',
     startAngle: 0,
     aperture: { x: 724, y: 250, height: 88 },
-    collimator: { x: 360, y: 250, efficiency: 0.88 },
+    collimator: {
+      x: 360, y: 250, efficiency: 0.88,
+      platform: { y: 326, width: 126, height: 18, amplitude: 2.5, speed: 0.56, phase: 1.1 },
+    },
     scoreGoal: 8,
     iceberg: { x: 548, baseY: 165, width: 44, height: 45, amplitude: 36, speed: 0.48, phase: 1.2 },
   },
@@ -36,7 +48,10 @@ export const LEVELS = [
     subtitle: 'A narrow slit and a restless floe.',
     startAngle: 0,
     aperture: { x: 724, y: 214, height: 46 },
-    collimator: { x: 360, y: 250, efficiency: 0.96 },
+    collimator: {
+      x: 360, y: 250, efficiency: 0.96,
+      platform: { y: 326, width: 140, height: 20, amplitude: 3.5, speed: 0.72, phase: 2.2 },
+    },
     scoreGoal: 10,
     iceberg: { x: 550, baseY: 238, width: 50, height: 68, amplitude: 92, speed: 0.72, phase: 2.4 },
   },
