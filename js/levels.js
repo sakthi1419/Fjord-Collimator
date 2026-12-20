@@ -77,7 +77,7 @@ export const LEVELS = [
     },
     additionalCollimators: [
       {
-        id: 'fjord-relay', label: 'RELAY', x: 500, y: 250, efficiency: 0.92,
+        id: 'fjord-relay', label: 'RELAY', x: 500, y: 250, efficiency: 0.92, startAngle: -0.04,
         inputRadius: 52, linkedTo: 'fjord-primary',
         platform: { y: 326, width: 112, height: 18, amplitude: 4.5, speed: 0.85, phase: 3.6 },
       },
@@ -90,6 +90,27 @@ export const LEVELS = [
       minTemperature: -28, maxTemperature: -8, cycleSpeed: 0.34, cycleOffset: 0.3,
       baseLensSpacing: 13, maxLensSpacing: 4, platformShiftX: 2, platformShiftY: 3.5,
       mechanicalDrift: 0.015, alignmentPenalty: 0.045,
+    },
+    calving: {
+      warningDuration: 4,
+      travelDuration: 16,
+      restDuration: 4,
+      events: [
+        {
+          id: 'west-calving',
+          spawnX: 810, spawnY: 219,
+          endX: 395, endY: 292,
+          width: 66, height: 82,
+          bobAmplitude: 14, phase: 1.4,
+        },
+        {
+          id: 'east-calving',
+          spawnX: -12, spawnY: 314,
+          endX: 602, endY: 276,
+          width: 60, height: 74,
+          bobAmplitude: 11, phase: 3.1,
+        },
+      ],
     },
   },
 ];
