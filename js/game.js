@@ -1,5 +1,6 @@
 import { LEVELS, WORLD } from './levels.js';
 import { createVolley, stepRay } from './physics.js';
+import { createPlayer, findNearbyInteraction, updatePlayer } from './player.js';
 import { configureCanvas, render } from './renderer.js';
 
 const VOLLEY_SIZE = 5;
@@ -15,6 +16,8 @@ export class Game {
     this.aimAngle = this.level.startAngle * Math.PI / 180;
     this.rays = [];
     this.effects = [];
+    this.player = createPlayer();
+    this.keys = new Set();
     this.time = 0;
     this.lastFrame = 0;
     this.lastFire = 0;
@@ -40,7 +43,46 @@ export class Game {
     this.canvas.addEventListener('pointerup', () => this.stopDragging());
     this.canvas.addEventListener('pointercancel', () => this.stopDragging());
     this.canvas.addEventListener('lostpointercapture', () => this.stopDragging());
+    window.addEventListener('keydown', event => this.handleKeyDown(event));
+    window.addEventListener('keyup', event => this.keys.delete(event.key.toLowerCase()));
+    window.addEventListener('blur', () => this.keys.clear());
     window.addEventListener('resize', this.handleResize);
+  }
+
+  handleKeyDown(event) {
+    if (event.target instanceof HTMLElement && event.target.closest('input, button, textarea, select')) return;
+    const key = event.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      event.preventDefault();
+      this.keys.add(key);
+    } else if (key === 'e' && !event.repeat) {
+      event.preventDefault();
+      this.interact();
+    }
+  }
+
+  interact() {
+    const nearby = this.player.nearby || findNearbyInteraction(this.player, this.level, this.time);
+    if (!nearby) {
+      this.elements.status.textContent = 'Move close to a marked object to interact.';
+      return;
+    }
+
+    if (nearby.id === 'console') {
+      if (this.complete) {
+        this.nextLevel();
+      } else if (this.rays.some(ray => ray.alive)) {
+        this.elements.status.textContent = 'The console is tracking the beam already.';
+      } else {
+        this.fire();
+      }
+    } else if (nearby.id === 'collimator') {
+      this.elements.status.textContent = 'Collimator rig engaged. Adjust the angle slider or drag its dial.';
+    } else if (nearby.id === 'sample') {
+      this.player.sampleCollected = true;
+      this.player.nearby = null;
+      this.elements.status.textContent = 'Ice sample logged. Watch the floe temperature for thermal drift.';
+    }
   }
 
   handleResize() {
@@ -52,6 +94,7 @@ export class Game {
     this.lastFrame = timestamp;
     this.time += dt;
     this.thermalPhase = (Math.sin(this.time * 0.28 - 0.8) + 1) / 2;
+    updatePlayer(this.player, this.keys, dt, this.level, this.time);
 
     for (const ray of this.rays) {
       const result = stepRay(ray, dt, this.level, this.time);
@@ -67,6 +110,7 @@ export class Game {
       time: this.time,
       rays: this.rays,
       effects: this.effects,
+      player: this.player,
       aimAngle: this.aimAngle,
       temperature: this.thermalPhase,
       complete: this.complete,
@@ -132,6 +176,8 @@ export class Game {
     this.score = 0;
     this.rays = [];
     this.effects = [];
+    this.player = createPlayer();
+    this.keys.clear();
     this.complete = false;
     this.lastFire = this.time - 1;
     this.aimAngle = this.level.startAngle * Math.PI / 180;

@@ -47,8 +47,9 @@ export function findNearbyInteraction(player, level, time) {
   let nearestDistance = Infinity;
 
   for (const interaction of PLAYER_INTERACTIONS) {
+    if (interaction.id === 'sample' && player.sampleCollected) continue;
     const point = interaction.id === 'sample'
-      ? getFloePosition(FLOATING_FLOES[0], time, 29)
+      ? getFloePosition(FLOATING_FLOES[0], time, -29)
       : interaction;
     const distance = Math.hypot(player.x - point.x, player.y - point.y);
     if (distance <= interaction.radius && distance < nearestDistance) {

@@ -1,4 +1,4 @@
-import { WORLD } from './levels.js';
+import { FLOATING_FLOES, WORLD } from './levels.js';
 
 const RAY_COLORS = ['#7df5df', '#b4fff0', '#f7fff0', '#a8dfff', '#76c9f3'];
 const PIXEL_SCALE = 2;
@@ -22,18 +22,20 @@ export function configureCanvas(canvas, context) {
 }
 
 export function render(context, state) {
-  const { level, time, rays, effects, aimAngle, temperature } = state;
+  const { level, time, rays, effects, aimAngle, temperature, player } = state;
   pixelContext.setTransform(1 / PIXEL_SCALE, 0, 0, 1 / PIXEL_SCALE, 0, 0);
   pixelContext.clearRect(0, 0, WORLD.width, WORLD.height);
   drawBackdrop(pixelContext, time);
   drawMountainLayers(pixelContext);
-  drawFjord(pixelContext, time);
+  drawFjord(pixelContext, time, player);
   drawSnowfall(pixelContext, time);
   drawTrack(pixelContext);
   drawAperture(pixelContext, level.aperture);
   drawEmitter(pixelContext);
   drawCollimator(pixelContext, level.collimator, aimAngle, temperature);
   drawIceberg(pixelContext, level.iceberg, time);
+  drawControlConsole(pixelContext);
+  if (player) drawPlayer(pixelContext, player);
   drawRays(pixelContext, rays);
   drawEffects(pixelContext, effects);
   drawLabels(pixelContext, level, temperature, aimAngle);
@@ -111,7 +113,7 @@ function drawMountainLayers(ctx) {
   ], '#183849');
 }
 
-function drawFjord(ctx, time) {
+function drawFjord(ctx, time, player) {
   const water = ctx.createLinearGradient(0, 195, 0, WORLD.height);
   water.addColorStop(0, '#315f70');
   water.addColorStop(.35, '#174355');
@@ -150,9 +152,10 @@ function drawFjord(ctx, time) {
 
   drawDistantIceberg(ctx, 474, 196, .7, time);
   drawDistantIceberg(ctx, 625, 204, .48, time + 1.5);
-  drawFloatingFloe(ctx, 252, 371, 1, time, .45);
-  drawFloatingFloe(ctx, 649, 416, .76, time + 2, .8);
-  drawFloatingFloe(ctx, 410, 447, .48, time + 4, .3);
+  for (const floe of FLOATING_FLOES) {
+    drawFloatingFloe(ctx, floe.x, floe.y, floe.scale, time, floe.phase);
+  }
+  drawFloeSample(ctx, 252, 342 + Math.sin(time * .7 + FLOATING_FLOES[0].phase) * 2, player?.sampleCollected);
   ctx.fillStyle = 'rgba(194, 242, 238, .33)';
   ctx.fillRect(0, 310, 5, 2);
   ctx.fillRect(795, 326, 5, 2);
@@ -201,6 +204,109 @@ function drawFloatingFloe(ctx, x, y, scale, time, phase) {
   ], '#e1f4ef');
   ctx.fillStyle = 'rgba(194, 240, 235, .38)';
   ctx.fillRect(x - 9 * scale, y + 3 * scale + bob, 13 * scale, 2 * scale);
+}
+
+function drawFloeSample(ctx, x, y, collected) {
+  ctx.fillStyle = collected ? '#82c6c2' : '#f6d998';
+  ctx.fillRect(x - 2, y - 5, 4, 2);
+  ctx.fillRect(x - 4, y - 3, 8, 4);
+  ctx.fillRect(x - 2, y + 1, 4, 2);
+  ctx.fillStyle = collected ? '#477d83' : '#fff1c8';
+  ctx.fillRect(x - 1, y - 4, 2, 4);
+}
+
+function drawControlConsole(ctx) {
+  ctx.fillStyle = 'rgba(7, 27, 38, .55)';
+  ctx.fillRect(108, 347, 39, 4);
+  ctx.fillStyle = '#294c5b';
+  ctx.fillRect(112, 314, 28, 27);
+  ctx.fillRect(117, 307, 18, 8);
+  ctx.fillStyle = '#8bb2b8';
+  ctx.fillRect(115, 311, 22, 2);
+  ctx.fillStyle = '#163748';
+  ctx.fillRect(116, 318, 20, 12);
+  ctx.fillStyle = '#76ebd1';
+  ctx.fillRect(119, 321, 14, 2);
+  ctx.fillRect(119, 325, 8, 2);
+  ctx.fillStyle = '#e5c986';
+  ctx.fillRect(129, 325, 3, 3);
+  ctx.fillStyle = '#abcdd0';
+  ctx.fillRect(117, 334, 18, 3);
+  ctx.fillStyle = '#395e69';
+  ctx.fillRect(114, 340, 25, 5);
+  ctx.fillStyle = '#b7e5df';
+  ctx.fillRect(119, 342, 3, 2);
+  ctx.fillRect(131, 342, 3, 2);
+}
+
+function drawPlayer(ctx, player) {
+  const x = Math.round(player.x);
+  const feet = Math.round(player.y);
+  const step = player.moving && Math.floor(player.walkTime) % 2 === 0 ? 2 : 0;
+  const bob = player.moving && Math.floor(player.walkTime) % 2 === 1 ? 1 : 0;
+
+  ctx.fillStyle = 'rgba(3, 18, 26, .48)';
+  ctx.fillRect(x - 9, feet - 1, 18, 3);
+
+  ctx.fillStyle = '#172d3a';
+  ctx.fillRect(x - 6 - step, feet - 6, 5, 5);
+  ctx.fillRect(x + 1 + step, feet - 6, 5, 5);
+  ctx.fillStyle = '#d5e6df';
+  ctx.fillRect(x - 6 - step, feet - 2, 6, 2);
+  ctx.fillRect(x + step, feet - 2, 6, 2);
+
+  ctx.fillStyle = '#304e60';
+  ctx.fillRect(x - 5, feet - 11 + bob, 10, 6);
+  ctx.fillStyle = '#e58850';
+  ctx.fillRect(x - 8, feet - 21 + bob, 16, 11);
+  ctx.fillRect(x - 10, feet - 19 + bob, 4, 8);
+  ctx.fillRect(x + 6, feet - 19 + bob, 4, 8);
+  ctx.fillStyle = '#f2b66f';
+  ctx.fillRect(x - 10, feet - 12 + bob, 4, 3);
+  ctx.fillRect(x + 6, feet - 12 + bob, 4, 3);
+  ctx.fillStyle = '#f4d18e';
+  ctx.fillRect(x - 7, feet - 22 + bob, 14, 3);
+  ctx.fillRect(x - 4, feet - 23 + bob, 8, 2);
+
+  ctx.fillStyle = '#dcebed';
+  ctx.fillRect(x - 6, feet - 31 + bob, 12, 10);
+  ctx.fillRect(x - 8, feet - 28 + bob, 3, 6);
+  ctx.fillRect(x + 5, feet - 28 + bob, 3, 6);
+  ctx.fillStyle = '#2c5365';
+  ctx.fillRect(x - 4, feet - 28 + bob, 8, 6);
+
+  if (player.facing === 'up') {
+    ctx.fillStyle = '#254458';
+    ctx.fillRect(x - 4, feet - 28 + bob, 8, 6);
+    ctx.fillStyle = '#eaf3e9';
+    ctx.fillRect(x - 3, feet - 28 + bob, 6, 2);
+  } else {
+    ctx.fillStyle = '#f2c56f';
+    if (player.facing === 'left') {
+      ctx.fillRect(x - 5, feet - 26 + bob, 3, 2);
+    } else if (player.facing === 'right') {
+      ctx.fillRect(x + 2, feet - 26 + bob, 3, 2);
+    } else {
+      ctx.fillRect(x - 4, feet - 26 + bob, 3, 2);
+      ctx.fillRect(x + 1, feet - 26 + bob, 3, 2);
+    }
+    ctx.fillStyle = '#91d9d3';
+    ctx.fillRect(x - 4, feet - 23 + bob, 8, 2);
+  }
+
+  if (player.nearby) {
+    const text = `E  ${player.nearby.label}`;
+    ctx.font = '8px monospace';
+    const width = Math.ceil(ctx.measureText(text).width) + 10;
+    ctx.fillStyle = 'rgba(8, 28, 39, .9)';
+    ctx.fillRect(x - width / 2, feet - 45, width, 13);
+    ctx.fillStyle = '#7cebd3';
+    ctx.fillRect(x - width / 2 + 3, feet - 42, 8, 7);
+    ctx.fillStyle = '#102b37';
+    ctx.fillText('E', x - width / 2 + 5, feet - 36);
+    ctx.fillStyle = '#e1f4ef';
+    ctx.fillText(player.nearby.label, x - width / 2 + 14, feet - 36);
+  }
 }
 
 function fillPolygon(ctx, points, fill, stroke) {
