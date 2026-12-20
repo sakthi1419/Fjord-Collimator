@@ -13,10 +13,10 @@ const HALF_WIDTH = 6;
 const HALF_HEIGHT = 5;
 const WORLD_BOUNDS = { left: 24, right: 776, top: 76, bottom: 472 };
 
-export function createPlayer() {
+export function createPlayer(level) {
   return {
-    x: PLAYER_START.x,
-    y: PLAYER_START.y,
+    x: level.playerStart.x,
+    y: level.playerStart.y,
     facing: 'down',
     moving: false,
     walkTime: 0,
