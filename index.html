@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#071724">
+    <meta name="description" content="Tune a glacier-floe collimator and guide a particle beam through two icy physics puzzles.">
+    <title>Fjord Collimator — G1212</title>
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Fjord Collimator home">
+          <span class="brand-mark" aria-hidden="true">✳</span>
+          <span>FJORD <b>COLLIMATOR</b></span>
+        </a>
+        <span class="game-id">GAME <b>G1212</b></span>
+      </header>
+
+      <section class="intro" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">FIELD STUDY 01 <span>•</span> OPTICS IN THE ARCTIC</p>
+          <h1 id="page-title">A beam through the blue.</h1>
+          <p class="intro-copy">Tune the floe. Find the aperture. Mind the moving ice.</p>
+        </div>
+        <div class="level-pill"><span class="live-dot" aria-hidden="true"></span><span id="level-name">LEVEL 01</span></div>
+      </section>
+
+      <section class="game-panel" aria-label="Fjord Collimator game">
+        <div class="canvas-wrap">
+          <canvas id="game-canvas" width="800" height="500" aria-label="2D particle beam puzzle game. Adjust the optical dial and fire a beam through the target aperture."></canvas>
+          <div class="canvas-stamp" aria-hidden="true">FJORD LAB <span>·</span> 78° N</div>
+        </div>
+        <div class="game-toolbar">
+          <div class="score-block">
+            <span class="toolbar-label">APERTURE HITS</span>
+            <span class="score-value"><b id="score">00</b><span id="score-goal">/ 08</span></span>
+          </div>
+          <div class="angle-block">
+            <label class="toolbar-label" for="angle-control">FLOE ALIGNMENT <span id="angle-readout">0.0°</span></label>
+            <div class="slider-row">
+              <span aria-hidden="true">−</span>
+              <input id="angle-control" type="range" min="-12" max="12" value="0" step="0.1" aria-label="Collimator angle">
+              <span aria-hidden="true">+</span>
+            </div>
+          </div>
+          <div class="action-block">
+            <button id="fire-button" class="button button-primary" type="button">
+              <span class="button-icon" aria-hidden="true">↗</span> FIRE BEAM
+            </button>
+            <button id="reset-button" class="button button-quiet" type="button" aria-label="Reset current level">↺ <span>RESET</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="lower-row" aria-label="Game information">
+        <div class="status-card">
+          <span class="status-icon" aria-hidden="true">◉</span>
+          <div>
+            <span class="toolbar-label">BEAM STATUS</span>
+            <p id="status-message" role="status" aria-live="polite">Dial in your angle, then send a test pulse.</p>
+          </div>
+        </div>
+        <div class="temperature-card">
+          <div class="temperature-heading">
+            <span class="toolbar-label">FLOE TEMPERATURE</span>
+            <span id="temperature-value">−18°</span>
+          </div>
+          <div class="temperature-track" aria-label="Cycling floe temperature">
+            <span id="temperature-fill"></span>
+            <i aria-hidden="true"></i>
+          </div>
+          <span class="temperature-note">Thermal drift affects collimation</span>
+        </div>
+        <div class="instruction-card">
+          <span class="keycap">DRAG</span>
+          <p>the dial to steer <span>·</span> Time your shot past the iceberg</p>
+        </div>
+      </section>
+      <footer class="footer"><span>POLAR OPTICS INITIATIVE</span><span>NO TWO FLOES ALIKE</span></footer>
+    </main>
+  </body>
+</html>
